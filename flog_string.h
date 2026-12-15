@@ -11,6 +11,11 @@
 #include "flog.h"
 #include <stddef.h>
 
+//! C linkage for a C++ consumer, which calls these from the C library.
+#ifdef __cplusplus
+extern "C" {
+#endif
+
 #ifdef FLOG_CONFIG_STRING_OUTPUT
 
 //! These write into a buffer the CALLER owns and return the number of
@@ -36,5 +41,9 @@ int flog_get_str_message_content(char *buf, size_t cap, const flog_msg_type_t ty
 int flog_get_str_message(char *buf, size_t cap, const flog_msg_t *p);
 
 #endif //FLOG_CONFIG_STRING_OUTPUT
+
+#ifdef __cplusplus
+}
+#endif
 
 #endif //FLOG_STRING_H

@@ -12,6 +12,11 @@
 
 #include "flog.h"
 
+//! C linkage for a C++ consumer, which calls these from the C library.
+#ifdef __cplusplus
+extern "C" {
+#endif
+
 #ifdef FLOG_CONFIG_OUTPUT_FILE
 
 // Sanity checks
@@ -32,5 +37,9 @@ void destroy_flog_output_file(flog_t *p);
 
 #endif //FLOG_CONFIG_OUTPUT_FILE
 
+
+#ifdef __cplusplus
+}
+#endif
 
 #endif //FLOG_OUTPUT_FILE_H

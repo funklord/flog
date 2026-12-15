@@ -1,6 +1,8 @@
 ##Config
 CC       = gcc
+CXX      = g++
 CFLAGS   = -W -Wall -Os
+CXXFLAGS = -W -Wall -Os -std=c++17
 LDFLAGS  = -W -Wall -Os
 ifdef DEBUG
 CFLAGS  += -g -DDEBUG
@@ -42,6 +44,10 @@ test_pool: $(LIB) $(HEADER) test_pool.o
 test_queue: $(LIB) $(HEADER) test_queue.o
 	$(CC) $(LDFLAGS) test_queue.o $(LIB) -lpthread -o $@
 
+#! The C library from C++: every header included, linked.
+test_from_cpp: $(LIB) $(HEADER) test_from_cpp.cpp
+	$(CXX) $(CXXFLAGS) -I. test_from_cpp.cpp $(LIB) -o $@
+
 #! The compile-out switch, built both ways from one probe. The binaries
 #! check what reached an output; the objects are read for what must not be
 #! in the code at all -- a removed entry's string, and with nothing compiled
@@ -61,8 +67,9 @@ test_compiled_out_info: test_compiled_out_info.o $(LIB)
 
 #! Runs the assertions. `test` is the demonstration program and prints for a
 #! person to read; this returns non-zero when something is wrong.
-check: test_pool test_queue test_compiled_out_none test_compiled_out_info check-avr
+check: test_pool test_queue test_from_cpp test_compiled_out_none test_compiled_out_info check-avr
 	./test_pool
+	./test_from_cpp
 	timeout 120 ./test_queue
 	./test_compiled_out_none
 	./test_compiled_out_info

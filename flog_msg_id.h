@@ -23,6 +23,11 @@
 #include "config.h"
 #endif
 
+//! C linkage for a C++ consumer, which calls these from the C library.
+#ifdef __cplusplus
+extern "C" {
+#endif
+
 //! Amount of msg_id entries reserved for passing errno values
 //! @todo make configurable, move out
 #define FLOG_MSG_ID_AMOUNT_RESERVED_FOR_ERRNO 8000
@@ -92,5 +97,9 @@ typedef enum {
 } flog_msg_id_t;
 #undef X
 
+
+#ifdef __cplusplus
+}
+#endif
 
 #endif //FLOG_MSG_ID_H

@@ -41,6 +41,11 @@
 #include "flog.h"
 #include <stdint.h>
 
+//! C linkage for a C++ consumer, which calls these from the C library.
+#ifdef __cplusplus
+extern "C" {
+#endif
+
 //! @def FLOG_CONFIG_QUEUE_INDEX
 //! The type of a queue's indices, and so its bound: uint8_t on parts whose
 //! int is 16 bits -- 8-bit and 16-bit microcontrollers -- uint32_t
@@ -108,5 +113,9 @@ typedef struct {
 int flog_queue_init(flog_queue_t *q, flog_queue_slot_t *slots,
                     flog_queue_index_t size, flog_t *outlet);
 flog_queue_index_t flog_queue_drain(flog_queue_t *q);
+
+#ifdef __cplusplus
+}
+#endif
 
 #endif //FLOG_QUEUE_H

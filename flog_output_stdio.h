@@ -11,6 +11,11 @@
 
 #include "flog.h"
 
+//! C linkage for a C++ consumer, which calls these from the C library.
+#ifdef __cplusplus
+extern "C" {
+#endif
+
 #ifdef FLOG_CONFIG_OUTPUT_STDIO
 
 // Sanity checks
@@ -34,5 +39,9 @@ flog_t * create_flog_output_stderr(const char *name, flog_msg_type_t accepted_ms
 
 #endif //FLOG_CONFIG_OUTPUT_STDIO
 
+
+#ifdef __cplusplus
+}
+#endif
 
 #endif //FLOG_OUTPUT_STDIO_H

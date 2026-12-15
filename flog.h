@@ -63,6 +63,11 @@
 #include <stdarg.h>
 #include <stdint.h>
 
+//! C linkage for a C++ consumer, which calls these from the C library.
+#ifdef __cplusplus
+extern "C" {
+#endif
+
 //! @def FLOG_HAVE_ASPRINTF
 //! Whether the platform supplies asprintf() and vasprintf().
 //!
@@ -323,6 +328,10 @@ typedef uint_fast8_t flog_msg_type_t;
 #define FLOG_CONFIG_COMPILED 0xff
 #endif
 
+//! The message ID is cast in the emit macros below: C++ does not convert 0
+//! or an errno value to the enum flog_msg_id_t on its own, and both are how
+//! flog is called.
+//!
 //! Whether an entry at `type` is compiled in. A constant wherever `type`
 //! is, which is what lets the compiler drop the call.
 #define FLOG_IS_COMPILED(type) (((type) & (FLOG_CONFIG_COMPILED)) != 0)
@@ -341,9 +350,9 @@ typedef uint_fast8_t flog_msg_type_t;
 //! returns one for a caller that needs it.
 //! @see _flog_print(), flog_printf(), flog_dprint()
 #ifdef FLOG_CONFIG_SRC_INFO
-#define flog_print(p, subsystem, type, msg_id, text) (FLOG_IS_COMPILED(type) ? (void)_flog_print(p,subsystem,__FILE__,__LINE__,__func__,type,msg_id,text) : (void)0)
+#define flog_print(p, subsystem, type, msg_id, text) (FLOG_IS_COMPILED(type) ? (void)_flog_print(p,subsystem,__FILE__,__LINE__,__func__,type,(flog_msg_id_t)(msg_id),text) : (void)0)
 #else
-#define flog_print(p, subsystem, type, msg_id, text) (FLOG_IS_COMPILED(type) ? (void)_flog_print(p,subsystem,type,msg_id,text) : (void)0)
+#define flog_print(p, subsystem, type, msg_id, text) (FLOG_IS_COMPILED(type) ? (void)_flog_print(p,subsystem,type,(flog_msg_id_t)(msg_id),text) : (void)0)
 #endif
 
 
@@ -358,9 +367,9 @@ typedef uint_fast8_t flog_msg_type_t;
 //! Returns nothing, as flog_print().
 //! @see _flog_printf(), flog_print(), flog_dprintf()
 #ifdef FLOG_CONFIG_SRC_INFO
-#define flog_printf(p, subsystem, type, msg_id, ...) (FLOG_IS_COMPILED(type) ? (void)_flog_printf(p,subsystem,__FILE__,__LINE__,__func__,type,msg_id,__VA_ARGS__) : (void)0)
+#define flog_printf(p, subsystem, type, msg_id, ...) (FLOG_IS_COMPILED(type) ? (void)_flog_printf(p,subsystem,__FILE__,__LINE__,__func__,type,(flog_msg_id_t)(msg_id),__VA_ARGS__) : (void)0)
 #else
-#define flog_printf(p, subsystem, type, msg_id, ...) (FLOG_IS_COMPILED(type) ? (void)_flog_printf(p,subsystem,type,msg_id,__VA_ARGS__) : (void)0)
+#define flog_printf(p, subsystem, type, msg_id, ...) (FLOG_IS_COMPILED(type) ? (void)_flog_printf(p,subsystem,type,(flog_msg_id_t)(msg_id),__VA_ARGS__) : (void)0)
 #endif
 
 
@@ -584,6 +593,10 @@ int _flog_printf(flog_t *p,const char *subsystem,flog_msg_type_t type,flog_msg_i
 
 #ifdef DEBUG
 void flog_test(flog_t *p);
+#endif
+
+#ifdef __cplusplus
+}
 #endif
 
 #endif
