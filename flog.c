@@ -299,12 +299,17 @@ void destroy_flog_t(flog_t *p)
 }
 
 
+//! HOW DEEP A WALK HAS RECURSED TRAVELS DOWN THE RECURSION as `depth`, so
+//! a cycle in the chain ends rather than overflowing the stack. It was a
+//! global counter, `stack_depth`, which two threads logging at once both
+//! moved -- ThreadSanitizer found it on the queue's first producer thread,
+//! 2026-12-15 -- and a miscount stops entries being passed on, silently.
+//! On the stack it is nobody else's: threads, interrupt handlers and every
+//! target alike, and the core keeps no global state.
 #ifdef FLOG_CONFIG_RECURSIVE_MAX_STACK_DEPTH
-//! How deep flog_add_msg() and flog_is_message_used() have recursed, so a
-//! cycle in the log tree ends rather than overflowing the stack. Static:
-//! it was an unprefixed global, `stack_depth`, exported to every program
-//! linking flog and free to collide with one of its own.
-static int stack_depth;
+#define FLOG_MAY_RECURSE(depth) ((depth)+1 < FLOG_CONFIG_RECURSIVE_MAX_STACK_DEPTH)
+#else
+#define FLOG_MAY_RECURSE(depth) 1
 #endif
 
 
@@ -314,7 +319,7 @@ static int stack_depth;
 //! @param[in,out] *p target log
 //! @param[in] *msg message to add
 //! @retval 0 success
-int flog_add_msg(flog_t *p,flog_msg_t *msg)
+static int add_msg_at(flog_t *p,flog_msg_t *msg,int depth)
 {
 	//compare if accepted message type
 	if(!(msg->type & p->accepted_msg_type))
@@ -381,24 +386,23 @@ int flog_add_msg(flog_t *p,flog_msg_t *msg)
 		}
 	}
 
-#ifdef FLOG_CONFIG_RECURSIVE_MAX_STACK_DEPTH
-	if(stack_depth+1 < FLOG_CONFIG_RECURSIVE_MAX_STACK_DEPTH) {
-		stack_depth++;
-#endif
-		//pass the message on along this log's connections
+	//pass the message on along this log's connections
+	if(FLOG_MAY_RECURSE(depth))
 		for(flog_connection_t *c=p->first_connection;c;c=c->next)
 			if(outmsg.type & c->accept)
-				e+=flog_add_msg(c->receiver,&outmsg);
-#ifdef FLOG_CONFIG_RECURSIVE_MAX_STACK_DEPTH
-		stack_depth--;
-	}
-#endif
+				e+=add_msg_at(c->receiver,&outmsg,depth+1);
 
 	//if we allocated a string, free it
 	FLOG_SUBSYSTEM_RELEASE();
 #undef FLOG_SUBSYSTEM_RELEASE
 
 	return(e);
+}
+
+
+int flog_add_msg(flog_t *p,flog_msg_t *msg)
+{
+	return(add_msg_at(p,msg,0));
 }
 
 
@@ -515,7 +519,7 @@ int flog_append_sublog(flog_t *p,flog_t *sublog)
 //! @param[in] type the type from message
 //! @retval 0 Message is never used
 //! @retval 1 Message is used
-int flog_is_message_used(flog_t *p,flog_msg_type_t type)
+static int is_used_at(flog_t *p,flog_msg_type_t type,int depth)
 {
 	if(type & p->accepted_msg_type) {
 		if(p->msg_amount<p->msg_max)
@@ -524,24 +528,18 @@ int flog_is_message_used(flog_t *p,flog_msg_type_t type)
 			if(p->output_stop_on_error ? !p->output_error : 1)
 				return(1);
 		}
-#ifdef FLOG_CONFIG_RECURSIVE_MAX_STACK_DEPTH
-		if(stack_depth+1 < FLOG_CONFIG_RECURSIVE_MAX_STACK_DEPTH) {
-			stack_depth++;
-#endif
-			for(flog_connection_t *c=p->first_connection;c;c=c->next) {
-				if((type & c->accept) && flog_is_message_used(c->receiver,type)) {
-#ifdef FLOG_CONFIG_RECURSIVE_MAX_STACK_DEPTH
-					stack_depth--;
-#endif
+		if(FLOG_MAY_RECURSE(depth))
+			for(flog_connection_t *c=p->first_connection;c;c=c->next)
+				if((type & c->accept) && is_used_at(c->receiver,type,depth+1))
 					return(1);
-				}
-			}
-#ifdef FLOG_CONFIG_RECURSIVE_MAX_STACK_DEPTH
-			stack_depth--;
-		}
-#endif
 	}
 	return(0);
+}
+
+
+int flog_is_message_used(flog_t *p,flog_msg_type_t type)
+{
+	return(is_used_at(p,type,0));
 }
 
 

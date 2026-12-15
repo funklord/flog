@@ -362,6 +362,35 @@ static void test_a_static_chain_needs_no_call(void)
 }
 
 
+//! A cycle in a chain ends instead of overflowing the stack.
+//!
+//! Two logs connected to each other pass an entry round and round; the
+//! depth guard stops it after FLOG_CONFIG_RECURSIVE_MAX_STACK_DEPTH hops.
+//! The depth travels down the recursion rather than in a global since
+//! 2026-12-15 (a global was a race between threads), so this is what holds
+//! the guard to still working.
+static void test_a_cycle_ends(void)
+{
+	flog_t *a=create_flog_t(NULL,FLOG_ACCEPT_ALL);
+	flog_t *b=create_flog_t(NULL,FLOG_ACCEPT_ALL);
+	flog_connection_t ab={0},ba={0};
+	CHECK(a&&b);
+	if(a&&b) {
+		b->output_func=count_output;
+		CHECK(flog_connect(a,&ab,b,FLOG_ACCEPT_ALL)==0);
+		CHECK(flog_connect(b,&ba,a,FLOG_ACCEPT_ALL)==0);
+		delivered=0;
+		flog_print(a,"x",FLOG_INFO,0,"round and round");
+		CHECK(delivered>0);
+		CHECK(delivered<=FLOG_CONFIG_RECURSIVE_MAX_STACK_DEPTH);
+		flog_disconnect(&ab);
+		flog_disconnect(&ba);
+	}
+	destroy_flog_t(a);
+	destroy_flog_t(b);
+}
+
+
 int main(void)
 {
 	test_the_pool_hands_out_its_slots_and_then_refuses();
@@ -374,6 +403,7 @@ int main(void)
 	test_disconnect_takes_one_and_keeps_the_rest();
 	test_connect_refuses_what_would_break();
 	test_a_static_chain_needs_no_call();
+	test_a_cycle_ends();
 	if(failures) {
 		fprintf(stderr,"test_pool: %d failure(s)\n",failures);
 		return(1);
