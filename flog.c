@@ -300,7 +300,11 @@ void destroy_flog_t(flog_t *p)
 
 
 #ifdef FLOG_CONFIG_RECURSIVE_MAX_STACK_DEPTH
-int stack_depth;
+//! How deep flog_add_msg() and flog_is_message_used() have recursed, so a
+//! cycle in the log tree ends rather than overflowing the stack. Static:
+//! it was an unprefixed global, `stack_depth`, exported to every program
+//! linking flog and free to collide with one of its own.
+static int stack_depth;
 #endif
 
 
