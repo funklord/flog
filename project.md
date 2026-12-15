@@ -163,8 +163,15 @@ reconnecting or reshuffling a chain is connecting and disconnecting.
   number 1 to 8, flog's a bit 0x01 to 0x80 (bit = 1 << (number - 1));
   its text is at most 4096 bytes, flog's `FLOG_CONFIG_TEXT_MAX` 512; its
   subsystem at most 64 characters, which flog's prefixing outgrows up a
-  chain; its `user` and `program` take ASCII only, and a chip's stand-ins
-  are still open.
+  chain; its `user` and `program` take ASCII only.
+- **A microcontroller's entries are named** (holder, 2026-12-15), by the
+  host's end of the link where the device sends none: **machine** the
+  device's own unique ID -- a serial number or factory ID in flash --
+  padded to 16 bytes, or failing one an ID the host gives the port;
+  **user** `device`; **program** the firmware's name, its build in the
+  build field; **pid** 0; **start** the boot counter; **position** the
+  entry's sequence since boot. That still names every entry once, which
+  is what dropping an entry already seen and restoring order need.
 - **The stream is a chain of logs, each appending to the same stream as
   it passes through**; it carries many origins and is split, rerouted,
   merged and reordered. **So every entry describes itself**: its origin
@@ -346,7 +353,6 @@ stdio. hal9001 has not been told anything.
 
 ## Open
 
-- What a chip puts in machine, user, pid and start.
 - Whether an entry's format and fields are customisable.
 - The text and subsystem limits.
 - Everything above not marked "(holder)".

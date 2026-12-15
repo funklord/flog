@@ -50,6 +50,12 @@ enum flog_entry_level : u8 {
 
 // An entry's name: machine / user / program / pid@start#position. Version
 // 1's, unchanged: it names this entry and no other, wherever it travels.
+// A microcontroller has no machine-id, users or processes, and its name is
+// (holder, 2026-12-15): machine its unique ID -- serial number or factory
+// ID -- padded to 16 bytes, or one the host gives its port; user `device`;
+// program its firmware's name; pid 0; start its boot counter; position its
+// entry's sequence since boot. The host's end of the link fills these in
+// where the device sends none.
 struct flog_entry_name_record {
 	u8   machine[16];                    // /etc/machine-id's 128 bits
 	u8   user_len    [min = 1, max = 64];
