@@ -351,6 +351,26 @@ stdio. hal9001 has not been told anything.
    added to the gate's tab rule in `.style-gate.toml`, every shipped
    suffix listed with it so none is dropped.
 
+## Reviewed, 2026-12-15
+
+An independent review of the core, after steps 1 to 7, found eight
+defects and three places where the languages disagreed; all were
+reproduced and fixed with a test each that fails on the old code
+(bbe702a, e0cbf17, 828a625 and the PicoLisp commit after them): a
+format-string crash in `flog_assert`, its missing `<stdlib.h>`, an
+unchecked message-ID table, borrowed source strings in the queue, wrong
+return codes in `_flog_printf`, a loop through the C/C++ bridge, the
+Python bridge doubling a record and losing its milliseconds, and
+PicoLisp's calls shadowing the caller's variables. Outputs now stop after
+their first error in every language, as C's always did. The queue's
+indices and ordering, and the allocating build under ASan and LSan, read
+and ran clean. **Still open from it**, not fixed: without allocation,
+`create_flog_t`'s pool and the file output's name pool are shared and
+unsynchronised, so two threads creating logs at once can be given one
+slot -- logs are expected to be wired before threads start, which is not
+yet written down where a caller would see it; and `localtime` is not
+thread-safe.
+
 ## Open
 
 - Whether an entry's format and fields are customisable.
