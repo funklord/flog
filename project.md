@@ -298,7 +298,22 @@ stdio. hal9001 has not been told anything.
    about 170 to 310 ns against 3 to 5 microseconds delivered, measured by
    the suite (load varies it), and it formats nothing -- and an entry under
    `if __debug__:` is gone from the bytecode with `python -O`, for the
-   loops profiling points at. Then PicoLisp.
+   loops profiling points at.
+   **PicoLisp: done 2026-12-15** (`pil/flog.l`), in respec's and hembygd's
+   manner -- `flog_` names, `*Flog_` globals, tabs, a test file run by
+   `pil`. A log and a connection are symbols with properties, an entry a
+   list. `flog_printf` formats with PicoLisp's `text`, whose placeholders
+   are numbered (`@1`), so a translator can reorder them from the start.
+   **What stands in for compiling out**: `flog_print` and `flog_printf`
+   take their arguments unevaluated and evaluate the level first, so
+   outside the mask, or where nothing would receive the entry, no
+   argument is evaluated and nothing formatted -- about 240 ns a call
+   against 3.4 microseconds delivered, measured by the test. No
+   source location: PicoLisp keeps none at run time. No bridge to the C
+   library yet: across processes that is the remote connection, still
+   open; in a process it would be `native`, not yet asked for. `.l` is
+   added to the gate's tab rule in `.style-gate.toml`, every shipped
+   suffix listed with it so none is dropped.
 
 ## Open
 

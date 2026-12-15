@@ -1,0 +1,10 @@
+# The shared gate, configured for flog. See tool/style_gate.py --help.
+
+# `.l` is PicoLisp (pil/), which the shipped list does not name, so its
+# files would go unchecked. Naming indent_suffixes REPLACES the shipped
+# list rather than extending it, so every shipped suffix is listed here as
+# well: one left out would stop being checked without a word, as respec's
+# pin once missed `.sh`. The gate's pass line names any shipped suffix a
+# tree leaves out.
+indent_suffixes = [".c", ".h", ".cpp", ".hpp", ".cc", ".hh", ".py",
+                   ".situ", ".ebnf", ".lua", ".rs", ".sh", ".l"]
