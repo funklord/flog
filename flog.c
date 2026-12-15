@@ -358,12 +358,12 @@ int flog_add_msg(flog_t *p,flog_msg_t *msg)
 	//! @todo add message to buffer
 	/*
 	if(p->msg_amount<p->msg_max) {
-		flog_msg_t **new_msg;
-		if((new_msg=realloc(p->msg,(p->msg_amount+1)*sizeof(flog_msg_t *)))!=NULL) {
-			p->msg=new_msg;
-			p->msg[p->msg_amount]=msg;
-			p->msg_amount++;
-		}
+	    flog_msg_t **new_msg;
+	    if((new_msg=realloc(p->msg,(p->msg_amount+1)*sizeof(flog_msg_t *)))!=NULL) {
+	        p->msg=new_msg;
+	        p->msg[p->msg_amount]=msg;
+	        p->msg_amount++;
+	    }
 	}*/
 
 	//! @todo invent a suitable error output strategy
@@ -382,7 +382,7 @@ int flog_add_msg(flog_t *p,flog_msg_t *msg)
 		stack_depth++;
 #endif
 		//add message to sublogs
-				for(flog_t *sub=p->first_sublog;sub;sub=sub->next_sibling)
+		for(flog_t *sub=p->first_sublog;sub;sub=sub->next_sibling)
 			e+=flog_add_msg(sub,&outmsg);
 #ifdef FLOG_CONFIG_RECURSIVE_MAX_STACK_DEPTH
 		stack_depth--;
@@ -465,7 +465,7 @@ int flog_is_message_used(flog_t *p,flog_msg_type_t type)
 		if(stack_depth+1 < FLOG_CONFIG_RECURSIVE_MAX_STACK_DEPTH) {
 			stack_depth++;
 #endif
-						for(flog_t *sub=p->first_sublog;sub;sub=sub->next_sibling) {
+			for(flog_t *sub=p->first_sublog;sub;sub=sub->next_sibling) {
 				if(flog_is_message_used(sub,type)) {
 #ifdef FLOG_CONFIG_RECURSIVE_MAX_STACK_DEPTH
 					stack_depth--;
@@ -601,13 +601,15 @@ int _flog_printf(flog_t *p,const char *subsystem,
 	flog_msg_t msg;
 	init_flog_msg_t(&msg);
 	msg.msg_id = msg_id;
+	int has_text;
 #ifdef FLOG_CONFIG_ALLOCATION
-	if(text && text[0])
+	has_text = text && text[0];
 #else
 	//! An array rather than a pointer here, so testing it against NULL is
 	//! both meaningless and a warning. Only its emptiness is a real question.
-	if(text[0])
+	has_text = text[0] != 0;
 #endif
+	if(has_text)
 		msg.text = text;
 #ifndef FLOG_CONFIG_ALLOW_NULL_MESSAGES
 	if(!msg.msg_id && !msg.text) {
