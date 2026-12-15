@@ -76,10 +76,40 @@
 	(is "a cycle ends within the bound"
 		T (and (gt0 (length (kept K))) (>= *Flog_max_depth (length (kept K))))) )
 
-(let App (flog_log "app")
-	(flog_set_output App '((E) (quit "disk full")))
+(let (App (flog_log "app") Calls 0)
+	(flog_set_output App '((E) (inc 'Calls) (quit "disk full")))
 	(flog_print App "x" *Flog_info 0 "must not break the program")
-	(is "an output that fails is counted, not raised" 1 (get App 'errors)) )
+	(is "an output that fails is counted, not raised" 1 (get App 'errors))
+	(flog_print App "x" *Flog_info 0 "not retried")
+	(is "and stops being called, as in C" 1 Calls)
+	(is "and is no longer used" NIL (flog_used App *Flog_info))
+	(flog_set_output App '((E) (inc 'Calls) (quit "disk full")))
+	(put App 'stop_on_error NIL)
+	(flog_print App "x" *Flog_info 0 "three")
+	(flog_print App "x" *Flog_info 0 "four")
+	(is "unless asked to go on" 3 Calls) )
+
+
+(prinl "-- the caller's names, not flog's --")
+# A caller whose variables share the names flog uses inside: each must read
+# as the caller's value (review, 2026-12-15).
+(let (K (keeper) B (flog_log "b" *Flog_accept_trace))
+	(flog_set_output B (get K 'fn))
+	(de caller_type (Type) (flog_printf B "s" *Flog_info 0 "@1" Type))
+	(caller_type "typeval")
+	(is "a caller's Type is the caller's" "typeval" (cadddr (car (kept K))))
+	(de caller_x (X) (flog_printf B "s" *Flog_info 0 "@1" X))
+	(caller_x "xval")
+	(is "a caller's X is the caller's" "xval" (cadddr (car (kept K))))
+	(de caller_l (L) (flog_print B "s" *Flog_info 0 L))
+	(caller_l "lval")
+	(is "a caller's L is the caller's" "lval" (cadddr (car (kept K))))
+	(de caller_args (Args) (flog_print B Args *Flog_info 0 "x"))
+	(caller_args "argsval")
+	(is "a caller's Args is the caller's" "b/argsval" (car (car (kept K))))
+	(de caller_entry (Entry) (flog_printf B "s" *Flog_info 0 "@1" Entry))
+	(caller_entry "entryval")
+	(is "and a name flog's walk uses" "entryval" (cadddr (car (kept K)))) )
 
 
 (prinl "-- outside the mask nothing is evaluated --")

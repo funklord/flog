@@ -73,12 +73,21 @@
 		(put L 'name Name)
 		(put L 'accept (or Accept *Flog_accept_all))
 		(put L 'errors 0)
+		# The output stops being called after its first error, as in C,
+		# so a full disk or a closed pipe is not retried on every entry.
+		(put L 'stop_on_error T)
 		L ) )
 
 (de flog_set_output (L Output)
 	# Output is a function of one argument, the entry, called with each
 	# entry this log accepts.
-	(put L 'output Output) )
+	(put L 'output Output)
+	(put L 'errors 0) )
+
+(de flog_output_live (L)
+	(and
+		(get L 'output)
+		(not (and (get L 'stop_on_error) (gt0 (get L 'errors)))) ) )
 
 (de flog_deliver (L Entry)
 	# Filter, prefix, output, pass on: what the calls use, and what a
@@ -95,7 +104,7 @@
 				Entry )
 			# An output that fails is counted, not raised into the code
 			# that logged: logging must not break the program.
-			(when (get L 'output)
+			(when (flog_output_live L)
 				(when (catch '(NIL) ((get L 'output) Out) NIL)
 					(put L 'errors (inc (get L 'errors))) ) )
 			# `(inc Depth)` of a number returns it plus one and changes
@@ -114,7 +123,7 @@
 	(and
 		(gt0 (& Type (get L 'accept)))
 		(or
-			(get L 'output)
+			(flog_output_live L)
 			(let Next (inc Depth)
 				(and
 					(> *Flog_max_depth Next)
@@ -153,34 +162,42 @@
 	# Seconds since the epoch, UTC.
 	(- (+ (* 86400 (date T)) (time T)) (* 86400 (date 1970 1 1))) )
 
-(de flog_print Args
+# THE CALLER'S NAMES, NOT FLOG'S. flog_print and flog_printf evaluate
+# expressions written in their caller, and PicoLisp binds dynamically, so a
+# name of flog's own -- the parameter, a `let`, a lambda's argument --
+# shadowed the caller's variable of that name: a caller's `Type` read as the
+# level, its `X` as itself (review, 2026-12-15). Evaluating "one frame up"
+# did not undo the `let`. So the names here are transient symbols, quoted,
+# which belong to this file and can be no caller's.
+
+(de flog_print "Args"
 	# (flog_print Log Subsystem Type MsgId Text), as C's flog_print.
 	# The arguments arrive unevaluated: the log and the level are
 	# evaluated first, and nothing else unless the entry will be delivered.
-	(let (L (eval (car Args) 1) Type (eval (caddr Args) 1))
-		(when (and (gt0 (& Type *Flog_compiled)) L (flog_used L Type))
-			(flog_deliver L
+	(let ("L" (eval (car "Args")) "Type" (eval (caddr "Args")))
+		(when (and (gt0 (& "Type" *Flog_compiled)) "L" (flog_used "L" "Type"))
+			(flog_deliver "L"
 				(list
-					(eval (cadr Args) 1)
-					Type
-					(eval (cadddr Args) 1)
-					(eval (car (nth Args 5)) 1)
+					(eval (cadr "Args"))
+					"Type"
+					(eval (cadddr "Args"))
+					(eval (car (nth "Args" 5)))
 					(flog_now) ) ) ) ) )
 
-(de flog_printf Args
+(de flog_printf "Args"
 	# (flog_printf Log Subsystem Type MsgId Fmt Arg ...), as C's
 	# flog_printf, formatting with `text`: @1 to @9 are the arguments in
 	# order. Nothing is formatted, nor any argument evaluated, unless the
 	# entry will be delivered.
-	(let (L (eval (car Args) 1) Type (eval (caddr Args) 1))
-		(when (and (gt0 (& Type *Flog_compiled)) L (flog_used L Type))
-			(flog_deliver L
+	(let ("L" (eval (car "Args")) "Type" (eval (caddr "Args")))
+		(when (and (gt0 (& "Type" *Flog_compiled)) "L" (flog_used "L" "Type"))
+			(flog_deliver "L"
 				(list
-					(eval (cadr Args) 1)
-					Type
-					(eval (cadddr Args) 1)
+					(eval (cadr "Args"))
+					"Type"
+					(eval (cadddr "Args"))
 					(apply text
-						(mapcar '((X) (eval X 2)) (nth Args 5)) )
+						(mapcar '(("X") (eval "X")) (nth "Args" 5)) )
 					(flog_now) ) ) ) ) )
 
 
