@@ -20,7 +20,7 @@ SRC = flog_msg_id.c flog.c flog_string.c flog_output_stdio.c flog_output_file.c
 OBJ = $(SRC:.c=.o)
 
 ##Rules
-.PHONY : all lib clean distclean valgrind_test check
+.PHONY : all lib clean distclean valgrind_test check style style-tool style-source style-docs hooks
 
 all: lib
 
@@ -55,3 +55,35 @@ clean:
 distclean: clean
 	$(RM) -r doxygen
 	$(RM) *.log
+
+#! The shared gate's own suite first: a checker that has stopped inspecting
+#! anything passes exactly as loudly as one that works.
+style: style-tool style-source style-docs
+
+style-tool:
+	python3 tool/test_style_gate.py
+
+style-source:
+	python3 tool/style_gate.py check
+
+style-docs:
+	python3 tool/style_gate.py docs
+
+#! Ask git where the hooks live: in a linked worktree or a submodule
+#! checkout .git is a file, and .git/hooks/ does not exist.
+hooks:
+	@if ! command -v git >/dev/null 2>&1; then \
+		echo "hooks: git is not installed, so there is nowhere to install to." >&2; \
+		exit 1; \
+	fi; \
+	dir=$$(git rev-parse --git-common-dir 2>/dev/null); \
+	if [ -z "$$dir" ]; then \
+		echo "hooks: not a git repository, so there is nowhere to install to." >&2; \
+		exit 1; \
+	fi; \
+	set -e; \
+	mkdir -p "$$dir/hooks"; \
+	for h in tool/hooks/*; do \
+		install -m 0755 "$$h" "$$dir/hooks/$$(basename $$h)"; \
+		echo "hooks: $$(basename $$h) installed from tool/hooks/ into $$dir/hooks/"; \
+	done

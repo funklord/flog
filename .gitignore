@@ -3,3 +3,5 @@ doxygen/*
 *~
 *.log
 test
+test_pool
+__pycache__/

@@ -1,0 +1,230 @@
+# flog
+
+The F logging library: a small C logger -- levels, a sublog tree, outputs
+-- vendored by fuzznet, and the model that is to have an implementation
+in every language we use, chained between them.
+
+Private project since 2026-12-15 (holder); home github.com/funklord/flog.
+"(holder)" marks what the holder decided; everything else is a proposal
+this tree settles. Background, read by lookup: the guidelines' `logging`
+skill and `working-practice.md` *Log as you write*; fuzznet's project.md
+sec 209, 211, 428, 441 and 457; tolk's project.md (`~/src/tolk`) for
+message IDs and translation.
+
+## What this is
+
+- **flog is the abstract logging model, with an implementation native to
+  each language** -- C, C++, Python, PicoLisp -- **tied together in log
+  chains**: one log's output is another's input, across a language
+  boundary in one process and over pipes, sockets and the network
+  (holder, 2026-12-15). The holder has written flog's shape in pure C++
+  before and found it easier to use and understand.
+- **fuzznet's sec 428 is the worst case** a chain must carry: a
+  distributed estate, classic, performant and packed formats, no JSON,
+  entries named from concrete properties, a flight recorder, untrusted
+  output of external tools (holder: its analysis tells us the worst
+  case). **hal9001's console is the small end** (*hal9001*, below).
+- **Constrained targets are first-class**: whatever flog becomes fits an
+  8-bit part (holder).
+- **How much flog does, so that its style does not paint projects into
+  a corner**: a small core and more optional parts for the simple
+  situations (holder's direction; the split below is the proposal).
+
+## What is here today
+
+C99 with GNU extensions asked for, no allocation by default
+(`FLOG_CONFIG_ALLOCATION` off, a fixed pool of `FLOG_CONFIG_MAX_LOGS`
+logs), configured at build time in `config.h`.
+
+| file | what |
+|---|---|
+| `flog.h`, `flog.c` | the log (`flog_t`), entries (`flog_msg_t`), levels, the accept mask, the sublog tree, emit (`flog_print`, `flog_printf`) |
+| `flog_msg_id.h`, `.c` | message IDs, with optional strings; errno values below 8000 |
+| `flog_string.h`, `.c` | formatting without an allocator |
+| `flog_output_stdio.*`, `flog_output_file.*` | the two outputs, each a separate unit the consumer links or not |
+| `test_pool.c` | the assertions (`make check`) |
+| `test.c` | a demonstration program (`make test`), printed for a person |
+
+**One output per log today**: `flog_t` has one `output_func` and a list
+of sublogs; an entry travels up the tree to the parent's output. That is
+a static direct connection, and what section *Connections* generalises.
+
+## The plan
+
+### Core and optional parts
+
+The core holds only what every log needs and no consumer would want
+different.
+
+- **Core**: an entry (level, subsystem, text, optional ID); the log
+  handle, passed in by the caller; the sublog tree, prefixing subsystems
+  on the way up; connect and disconnect with a type and a filter; emit.
+  The core never allocates, starts threads, keeps global state, chooses
+  an output, or fixes a text format.
+- **Optional, each opted into**: timestamps; outputs (stdio, file,
+  syslog or the journal); buffering; message IDs; the formats (packed,
+  performant, classic); each connection type; a flight-recorder ring;
+  capture of an external program's output (fuzznet's `log/capture.h` is
+  the model); reference by name.
+- **The test**: a forty-line tool uses the core with no setup, and
+  fuzznet builds its estate logging entirely from optional parts.
+
+### Levels and compiling out
+
+- **Eight levels: critical, error, warning, note, info, verbose, debug,
+  trace. The lowest is called `trace` everywhere** (holder) --
+  `FLOG_DEEP_DEBUG` and `FLOG_ACCEPT_DEEP_DEBUG` are renamed, the old
+  names kept as aliases (flog's habit: `FLOG_VERBOSE = FLOG_VINFO`).
+  fuzznet uses `DEEP_DEBUG` nowhere outside flog.
+- **Debug and trace are off in a normal build, and trace is turned on
+  only by name** (holder): "accept all" stops at debug, as
+  `FLOG_ACCEPT_ALL` does today. Entries inside loops go at trace.
+- **One build switch compiles every entry out**, so the cost of logging
+  can be profiled (holder). flog has none today: only `flog_dprintf`
+  goes, without `DEBUG`; fuzznet builds its own from 19 per-file macros
+  under `FZN_FLOG_ON`. Proposed: the switch removes everything, and also
+  each level above a chosen one, as hal9001's `CONFIG_LOG_LEVEL` does to
+  save flash.
+
+### Connections: like Qt's signals and slots
+
+**Like Qt's signals and slots, blurring static and dynamic callbacks**
+(holder). A log emits without knowing its receivers, and the code that
+logs is the same for every connection type:
+
+- **direct**: same thread, the entry passed by pointer, nothing copied;
+- **queued**: another thread, or an interrupt handler; copied into a
+  bounded lock-free ring sized at build time, drained elsewhere;
+- **remote**: a pipe, socket, serial line or network, possibly another
+  language; the entry written whole, and the other side's flog emits it
+  into its own log, continuing the chain.
+
+Each connection carries its own filter (levels, subsystem patterns);
+reconnecting or reshuffling a chain is connecting and disconnecting.
+
+- **Static and dynamic**: static connections are a constant table, no
+  allocation, and must suffice alone on a chip; dynamic ones are the same
+  struct in caller-owned storage. Emit is identical either way.
+- **No code generator.** Qt's moc exists for per-signal bodies, copying
+  arbitrary argument types, and connecting by name; a log has one signal
+  with one argument type, so none of it is needed. In C a connection is a
+  struct (function, data, type, filter, next) and emit walks the list; in
+  C++ a template or function object; in Python a list of callables; in
+  PicoLisp a list of functions. C's own preprocessor stays, for compiling
+  out and for `__FILE__`, `__LINE__` and `__func__`.
+- **Connections are by pointer, and only the program wires the chain**;
+  a library logs to the handle it was given. Names are used by filters
+  only. **Reference by name** is "a fundamental design change" that
+  "encourages spaghetti" (holder), and exists only as **an optional
+  build-time part for debugging and instrumentation, not normal design**
+  (holder): compiled out by default; when built in, a name that matches
+  nothing is an error and a warning listing the names that exist; a
+  program behaves the same, its suite passing, with it compiled out.
+- **What flog handles that Qt does not**: never block -- a full queued or
+  remote connection drops and counts -- except that a critical entry
+  before a reset or crash is written synchronously; cycles -- an entry's
+  name lets a log drop one it has already passed on, and a leaf such as a
+  chip needs no such memory; order -- direct keeps it, time and position
+  restore the rest; lifetime -- the owner disconnects before freeing.
+
+### The entry and its fields
+
+- **A standard set of fields is better than two programs with
+  incompatible formats** when they come to interchange (holder).
+  Proposed: fuzznet's record (`log/entry_record.situ`) is the standard
+  -- level, time, the entry's name (machine, user, program, pid, start,
+  position), subsystem, causes (none, or cause and origin), text -- with
+  source location as an optional field. Whether the format and fields
+  are customisable is open.
+- **The stream is a chain of logs, each appending to the same stream as
+  it passes through**; it carries many origins and is split, rerouted,
+  merged and reordered. **So every entry describes itself**: its origin
+  travels with it, never in a stream header or a table it refers back to
+  (holder).
+- **An unused field is not free**: likely a pointer, eight bytes per
+  entry on 64-bit, more if allocated (holder). So in memory an entry
+  points to a shared origin record -- one for this process, one per
+  sender passing through -- and is written whole only when it leaves the
+  process; an optional field is compiled out of the entry, as
+  `flog_msg_t` already does for its timestamp and source location; on the
+  wire a field that is off costs a flag bit.
+- **Constrained targets** (proposals):
+  - an entry describes itself from the first hop where the stream can be
+    reshuffled: a dedicated link from one sender, such as a chip's UART,
+    may leave the origin out, and its receiving end completes it;
+  - time has a kind: UTC, or since boot with a boot counter; the first
+    hop may stamp arrival;
+  - the subsystem may be a number on the chip, mapped back to a name on
+    the host by the same build-time mapping as message IDs;
+  - source location costs flash and is off by default on a chip;
+  - formats are a ladder: packed (ID and raw values, the chip and its
+    first hop), performant (the binary record, the host chain), classic
+    (for people), each producible from the one below.
+- **Limits to reconcile**: flog's `FLOG_CONFIG_TEXT_MAX` is 512,
+  fuzznet's text 4096; fuzznet's subsystem is at most 64 characters, and
+  flog's prefixing lengthens it on the way up a chain.
+
+### Message IDs
+
+- **General software uses none** until machine parsing or certification
+  needs them; **embedded targets prefer them in themselves** -- hardware
+  is almost always output that gets parsed and certified, and text costs
+  most there (holder).
+- **Finding messages in source is tolk's** (holder): flog does not read
+  source and does not depend on situ. tolk's project.md, *IDs*, has the
+  design; flog's side of it:
+  - **the index is generated from the string, and so is a preprocessor
+    symbol for it** (holder): `#define MSG_BAD_PIN_MAX 41`. tolk writes
+    the symbol into the call, as trice's `insert` does; the log macro's
+    ID argument takes it, or none;
+  - **a message starts with no ID and gains a symbol later** (holder);
+  - **dense numbers, not hashes**: an ID may be eight bits (holder); a
+    library owns a range;
+  - **the ID names the message, not message and subsystem** (holder), as
+    `FLOG_MSG_CANNOT_OPEN_FILE` already does;
+  - **an ID and a string together** (holder): `flog_msg_t`'s `msg_id`
+    and `text`, "instead of, or with" -- the ID says what kind of event,
+    the text clarifies this occurrence. Both stay possible.
+
+### Translation
+
+A log entry never stores translated text: it carries the source text or
+its ID and the arguments, and is translated when shown. A log call marks
+without translating (Qt's `QT_TR_NOOP` shape). Logs are not translated
+by default. Marking user text with `tr()` is the programs' business
+(`working-practice.md`), not flog's, except that what flog renders for a
+person may go through it.
+
+### hal9001's console: the small end
+
+hal9001's console would use the chain (holder). Its `hal9001/log.h`
+today: crit, err, warn, info and dbg, filtered at build time by
+`CONFIG_LOG_LEVEL`; format strings in program memory on Harvard targets
+through its own `fmt.h`, not stdio; no allocation; one output,
+`log_putc()`; a numeric subsystem and msgid on every call; the shell
+sharing the serial line through `hal_log_around`, which takes the
+half-typed line off the screen and puts it back. In flog's terms: the
+console is a static direct output connection whose function does that
+redraw; console commands (`log trace net`) set its filter; the UART is a
+remote connection continuing the chain on the host. So the core must
+take text that is not a plain `char *` -- program memory -- and needs no
+stdio. hal9001 has not been told anything.
+
+## Work order
+
+1. The tree set up as every private tree is: this document, the shared
+   gate and hook, `style` and `hooks` targets, the gate's findings fixed.
+2. `trace` for `DEEP_DEBUG`, the old names kept as aliases.
+3. The compile-out switch: everything, and per level.
+4. The connection model in C: the struct, emit walking a list, static
+   tables, direct connections first -- the existing single output as the
+   first case.
+5. Queued and remote connections; the entry's self-describing origin.
+6. The other languages, starting with C++.
+
+## Open
+
+- What a chip puts in machine, user, pid and start.
+- Whether an entry's format and fields are customisable.
+- The text and subsystem limits.
+- Everything above not marked "(holder)".
