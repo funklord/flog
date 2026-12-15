@@ -13,6 +13,7 @@ CFLAGS  += -pg
 LDFLAGS += -pg
 endif
 LIB      = libflog.a
+LIBPP    = libflogpp.a
 DOXYGEN  = doxygen
 VALGRIND = valgrind -v --leak-check=full
 
@@ -20,19 +21,32 @@ VALGRIND = valgrind -v --leak-check=full
 HEADER = config.h flog_msg_id.h flog.h flog_string.h flog_output_stdio.h flog_output_file.h flog_queue.h
 SRC = flog_msg_id.c flog.c flog_string.c flog_output_stdio.c flog_output_file.c flog_queue.c
 OBJ = $(SRC:.c=.o)
+#! flog for C++ (cpp/flog.hpp): the core, freestanding, and the bridges to
+#! and from the C library, which need it linked.
+HEADERPP = cpp/flog.hpp cpp/bridge.hpp
+SRCPP = cpp/flog.cpp cpp/bridge.cpp
+OBJPP = $(SRCPP:.cpp=.o)
 
 ##Rules
 .PHONY : all lib clean distclean valgrind_test check check-avr style style-tool style-source style-docs hooks
 
-all: lib
+all: lib libpp
 
 lib: $(LIB)
+
+libpp: $(LIBPP)
 
 %.o: %.c $(HEADER)
 	$(CC) $(CFLAGS) -c $< -o $@
 
 $(LIB): $(OBJ) $(HEADER)
 	$(AR) r $(LIB) $(OBJ)
+
+cpp/%.o: cpp/%.cpp $(HEADERPP) $(HEADER)
+	$(CXX) $(CXXFLAGS) -I. -c $< -o $@
+
+$(LIBPP): $(OBJPP)
+	$(AR) r $(LIBPP) $(OBJPP)
 
 test: $(LIB) $(HEADER) test.o
 	$(CC) $(LDFLAGS) test.o $(LIB) -o $@
@@ -47,6 +61,14 @@ test_queue: $(LIB) $(HEADER) test_queue.o
 #! The C library from C++: every header included, linked.
 test_from_cpp: $(LIB) $(HEADER) test_from_cpp.cpp
 	$(CXX) $(CXXFLAGS) -I. test_from_cpp.cpp $(LIB) -o $@
+
+#! flog for C++, built from its sources under AddressSanitizer and
+#! UndefinedBehaviorSanitizer: its lifetime guarantee is that no connection
+#! is left pointing at a destroyed log, and a sanitizer is what sees one
+#! used.
+SANITIZE = -fsanitize=address,undefined -fno-omit-frame-pointer -g
+cpp/test_cpp: $(LIB) $(HEADER) $(HEADERPP) $(SRCPP) cpp/test_cpp.cpp
+	$(CXX) $(CXXFLAGS) $(SANITIZE) -I. $(SRCPP) cpp/test_cpp.cpp $(LIB) -o $@
 
 #! The compile-out switch, built both ways from one probe. The binaries
 #! check what reached an output; the objects are read for what must not be
@@ -67,9 +89,10 @@ test_compiled_out_info: test_compiled_out_info.o $(LIB)
 
 #! Runs the assertions. `test` is the demonstration program and prints for a
 #! person to read; this returns non-zero when something is wrong.
-check: test_pool test_queue test_from_cpp test_compiled_out_none test_compiled_out_info check-avr
+check: test_pool test_queue test_from_cpp cpp/test_cpp test_compiled_out_none test_compiled_out_info check-avr
 	./test_pool
 	./test_from_cpp
+	./cpp/test_cpp
 	timeout 120 ./test_queue
 	./test_compiled_out_none
 	./test_compiled_out_info
@@ -81,12 +104,13 @@ check: test_pool test_queue test_from_cpp test_compiled_out_none test_compiled_o
 	if [ "$$got" != "$$want" ]; then echo "check: compiled to info, found: $$got" >&2; exit 1; fi; \
 	echo "check: compiled-out entries are absent from the objects"
 
-#! Constrained targets are first-class: the library is compiled for an
-#! ATmega328P (2 KB of RAM) with config_avr.h, and must neither fail nor
+#! Constrained targets are first-class: the library, and flog for C++, are
+#! compiled for an ATmega328P (2 KB of RAM) with config_avr.h, and must neither fail nor
 #! need an allocator -- without FLOG_CONFIG_ALLOCATION nothing may call
 #! malloc. Skipped, saying so, where avr-gcc is not installed. Objects go to
 #! avr-check/, overwritten on each run.
 AVR_CC  = avr-gcc
+AVR_CXX = avr-g++
 AVR_MCU = atmega328p
 AVR_SRC = flog_msg_id.c flog.c flog_string.c flog_queue.c
 check-avr:
@@ -98,6 +122,12 @@ check-avr:
 		$(AVR_CC) -mmcu=$(AVR_MCU) -Os -std=gnu99 -W -Wall -Werror \
 			-DFLOG_CONFIG_FILE='"config_avr.h"' -c $$f -o avr-check/$${f%.c}.o || exit 1; \
 	done; \
+	if command -v $(AVR_CXX) >/dev/null 2>&1; then \
+		$(AVR_CXX) -mmcu=$(AVR_MCU) -Os -std=c++17 -fno-exceptions -fno-rtti -W -Wall -Werror \
+			-DFLOG_CONFIG_FILE='"config_avr.h"' -I. -c cpp/flog.cpp -o avr-check/flogpp.o || exit 1; \
+		if avr-nm -u avr-check/flogpp.o | grep -qE ' (_Znw|_Zdl|_Zna|_Zda|__cxa_)'; then \
+			echo "check-avr: flog for C++ needs the C++ runtime or the heap" >&2; exit 1; fi; \
+	else echo "check-avr: $(AVR_CXX) not installed, flog for C++ skipped"; fi; \
 	if avr-nm -u avr-check/*.o | grep -qE ' (malloc|free|realloc|calloc)$$'; then \
 		echo "check-avr: an allocator is called without FLOG_CONFIG_ALLOCATION" >&2; exit 1; fi; \
 	echo "check-avr: builds for $(AVR_MCU), no allocator: $$(avr-size -t avr-check/*.o | tail -1 | awk '{print $$1" bytes of flash, "$$3" of RAM"}')"

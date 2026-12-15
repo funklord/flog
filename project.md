@@ -257,7 +257,20 @@ stdio. hal9001 has not been told anything.
    whenever the libc lacked them, though only the allocating
    configuration calls them, so `malloc` and `free` came into a build
    without allocation.
-7. The other languages, starting with C++.
+7. The other languages, starting with C++. **C++: core done
+   2026-12-15** (`cpp/flog.hpp`, `libflogpp.a`), sharing C's macro
+   spelling (holder): `flog_printf(log, ...)` takes a C `flog_t*` or a C++
+   `flog::log*` in one file, by overloading what the macro expands to, so
+   the levels, the compile-out switch and source location are C's.
+   `flog::log` and `flog::connection` are the chain as in C, and what C++
+   adds is lifetime: a connection disconnects when destroyed, and a log
+   destroyed while connected disconnects everything into and out of it,
+   so nothing is left dangling -- `cpp/test_cpp` runs under AddressSanitizer
+   for it. Freestanding: avr-g++ builds it for an ATmega328P in 1163 bytes
+   with no C++ runtime and no heap (`check-avr`). The bridges
+   (`cpp/bridge.hpp`) carry an entry from a C library's log into a C++
+   one and back. **Qt integration** (holder: full) is next, under
+   `cpp/qt/`. Then Python and PicoLisp.
 
 ## Open
 
