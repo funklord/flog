@@ -171,7 +171,10 @@ typedef enum flog_msg_type {
 
 	FLOG_DEBUG       = 0x40,
 
-	FLOG_DEEP_DEBUG  = 0x80,
+	//! The lowest level: per iteration, per packet, function entry and exit.
+	//! Off unless asked for by name -- FLOG_ACCEPT_ALL stops above it.
+	FLOG_TRACE       = 0x80,
+	FLOG_DEEP_DEBUG  = FLOG_TRACE,  //!< its name until 2026-12-15
 
 	FLOG_ACCEPT_ONLY_CRITICAL     = FLOG_CRIT,
 	FLOG_ACCEPT_ONLY_ERROR        = FLOG_CRIT | FLOG_ERR,
@@ -180,7 +183,8 @@ typedef enum flog_msg_type {
 	FLOG_ACCEPT_INFO              = FLOG_CRIT | FLOG_ERR | FLOG_WARN | FLOG_NOTE | FLOG_INFO,
 	FLOG_ACCEPT_VERBOSE_INFO      = FLOG_CRIT | FLOG_ERR | FLOG_WARN | FLOG_NOTE | FLOG_INFO | FLOG_VINFO,
 	FLOG_ACCEPT_DEBUG             = FLOG_CRIT | FLOG_ERR | FLOG_WARN | FLOG_NOTE | FLOG_INFO | FLOG_VINFO | FLOG_DEBUG,
-	FLOG_ACCEPT_DEEP_DEBUG        = FLOG_CRIT | FLOG_ERR | FLOG_WARN | FLOG_NOTE | FLOG_INFO | FLOG_VINFO | FLOG_DEBUG | FLOG_DEEP_DEBUG,
+	FLOG_ACCEPT_TRACE             = FLOG_CRIT | FLOG_ERR | FLOG_WARN | FLOG_NOTE | FLOG_INFO | FLOG_VINFO | FLOG_DEBUG | FLOG_TRACE,
+	FLOG_ACCEPT_DEEP_DEBUG        = FLOG_ACCEPT_TRACE,
 	FLOG_ACCEPT_ALL               = FLOG_ACCEPT_DEBUG
 } flog_msg_type_t;
 
@@ -232,8 +236,11 @@ typedef uint_fast8_t flog_msg_type_t;
 //! Debug info
 #define FLOG_DEBUG        0x40
 
-//! Deep debug info (such as when functions are started etc. )
-#define FLOG_DEEP_DEBUG   0x80
+//! The lowest level: per iteration, per packet, function entry and exit.
+//! Off unless asked for by name -- FLOG_ACCEPT_ALL stops above it.
+#define FLOG_TRACE        0x80
+//! Its name until 2026-12-15
+#define FLOG_DEEP_DEBUG   FLOG_TRACE
 
 //! @}
 
@@ -255,11 +262,13 @@ typedef uint_fast8_t flog_msg_type_t;
 #define FLOG_ACCEPT_INFO              FLOG_CRIT | FLOG_ERR | FLOG_WARN | FLOG_NOTE | FLOG_INFO
 //! Bitmask to accept verbose messages
 #define FLOG_ACCEPT_VERBOSE_INFO      FLOG_CRIT | FLOG_ERR | FLOG_WARN | FLOG_NOTE | FLOG_INFO | FLOG_VINFO
-//! Bitmask to accept all messages (except deep debug)
+//! Bitmask to accept all messages (except trace)
 #define FLOG_ACCEPT_DEBUG             FLOG_CRIT | FLOG_ERR | FLOG_WARN | FLOG_NOTE | FLOG_INFO | FLOG_VINFO | FLOG_DEBUG
-//! Bitmask to accept all messages
-#define FLOG_ACCEPT_DEEP_DEBUG        FLOG_CRIT | FLOG_ERR | FLOG_WARN | FLOG_NOTE | FLOG_INFO | FLOG_VINFO | FLOG_DEBUG | FLOG_DEEP_DEBUG
-//! Bitmask to accept all messages (except deep debug)
+//! Bitmask to accept every message, trace included: asked for by name
+#define FLOG_ACCEPT_TRACE             FLOG_CRIT | FLOG_ERR | FLOG_WARN | FLOG_NOTE | FLOG_INFO | FLOG_VINFO | FLOG_DEBUG | FLOG_TRACE
+//! Its name until 2026-12-15
+#define FLOG_ACCEPT_DEEP_DEBUG        FLOG_ACCEPT_TRACE
+//! Bitmask to accept all messages (except trace)
 #define FLOG_ACCEPT_ALL               FLOG_ACCEPT_DEBUG
 
 //! @}
@@ -330,14 +339,14 @@ typedef uint_fast8_t flog_msg_type_t;
 
 //! Macro to signify function start
 
-//! Use this macro for deep debugging of program flow
-#define flog_function_start(p, subsystem) flog_printf(p,subsystem,FLOG_DEEP_DEBUG,FLOG_MSG_FUNCTION_START,"%s()",__func__)
+//! Use this macro to trace program flow
+#define flog_function_start(p, subsystem) flog_printf(p,subsystem,FLOG_TRACE,FLOG_MSG_FUNCTION_START,"%s()",__func__)
 
 
 //! Macro to signify function end
 
-//! Use this macro for deep debugging of program flow
-#define flog_function_end(p, subsystem) flog_printf(p,subsystem,FLOG_DEEP_DEBUG,FLOG_MSG_FUNCTION_END,"%s()",__func__)
+//! Use this macro to trace program flow
+#define flog_function_end(p, subsystem) flog_printf(p,subsystem,FLOG_TRACE,FLOG_MSG_FUNCTION_END,"%s()",__func__)
 
 
 //! Macro for flog assert functionality

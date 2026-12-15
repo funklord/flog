@@ -101,7 +101,7 @@ int flog_get_str_msg_type(char *buf, size_t cap, const flog_msg_type_t type)
 		case FLOG_INFO:      break;
 		case FLOG_VERBOSE:   break;
 		case FLOG_DEBUG:     s="Debug";      break;
-		case FLOG_DEEP_DEBUG:s="Deep debug"; break;
+		case FLOG_TRACE:    s="Trace";      break;
 		default: break;
 	}
 	if(!s)

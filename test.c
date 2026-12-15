@@ -14,9 +14,9 @@ int main(void)
 	printf("-[flog test start]-\n");
 
 	//create logs
-	log_main = create_flog_t(__func__,FLOG_ACCEPT_DEEP_DEBUG);
+	log_main = create_flog_t(__func__,FLOG_ACCEPT_TRACE);
 	log_main->error_log=log_main;
-	log_subfunc = create_flog_t("subfunc",FLOG_ACCEPT_DEEP_DEBUG);
+	log_subfunc = create_flog_t("subfunc",FLOG_ACCEPT_TRACE);
 	log_subfunc->error_log=log_main;
 	flog_append_sublog(log_subfunc,log_main);
 #ifdef FLOG_CONFIG_OUTPUT_STDIO
@@ -24,7 +24,7 @@ int main(void)
 	log_stdout = create_flog_output_stdout("stdout",FLOG_ACCEPT_ONLY_ERROR);
 	log_stdout->error_log=log_main;
 	flog_append_sublog(log_main,log_stdout);
-	log_stderr = create_flog_output_stderr("stderr",FLOG_ACCEPT_DEEP_DEBUG);
+	log_stderr = create_flog_output_stderr("stderr",FLOG_ACCEPT_TRACE);
 	log_stderr->error_log=log_main;
 	flog_append_sublog(log_main,log_stderr);
 #endif
@@ -52,7 +52,7 @@ int main(void)
 
 	//int i;
 	//for(i=0;i<10000000;i++)
-	//    flog_print(log_subfunc,NULL,FLOG_DEEP_DEBUG,FLOG_MSG_MARK,NULL);
+	//    flog_print(log_subfunc,NULL,FLOG_TRACE,FLOG_MSG_MARK,NULL);
 	//clean up
 
 	flog_function_end(log_subfunc,NULL);

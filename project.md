@@ -212,9 +212,10 @@ stdio. hal9001 has not been told anything.
 
 ## Work order
 
-1. The tree set up as every private tree is: this document, the shared
-   gate and hook, `style` and `hooks` targets, the gate's findings fixed.
-2. `trace` for `DEEP_DEBUG`, the old names kept as aliases.
+1. ~~The tree set up as every private tree is.~~ Done 2026-12-15.
+2. ~~`trace` for `DEEP_DEBUG`, the old names kept as aliases.~~ Done
+   2026-12-15: `FLOG_TRACE`, `FLOG_ACCEPT_TRACE`, rendered "Trace";
+   `test_pool` holds that `FLOG_ACCEPT_ALL` drops it.
 3. The compile-out switch: everything, and per level.
 4. The connection model in C: the struct, emit walking a list, static
    tables, direct connections first -- the existing single output as the
