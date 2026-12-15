@@ -131,11 +131,44 @@ reconnecting or reshuffling a chain is connecting and disconnecting.
 
 - **A standard set of fields is better than two programs with
   incompatible formats** when they come to interchange (holder).
-  Proposed: fuzznet's record (`log/entry_record.situ`) is the standard
-  -- level, time, the entry's name (machine, user, program, pid, start,
+  **Settled 2026-12-15 (holder): fuzznet's record
+  (`log/entry_record.situ`, sec 457) is the standard set** -- version,
+  level, time, the entry's name (machine, user, program, pid, start,
   position), subsystem, causes (none, or cause and origin), text -- with
-  source location as an optional field. Whether the format and fields
-  are customisable is open.
+  the holder's instruction to check what it leaves out. Checked the same
+  day against what flog carries and what was decided for it; **left
+  out, proposed as additions** (none yet the holder's):
+  1. **The message ID.** `flog_msg_t` has `msg_id`, embedded targets
+     prefer IDs (holder), and an ID and a string travel together
+     (holder). The record has neither an ID nor, for the ID-only tier,
+     the raw arguments; sec 428 names "a template id and raw arguments"
+     as a later version.
+  2. **Source location** -- file, line, function -- which flog in C,
+     C++, Qt and Python all carry and which is lost at the first hop that
+     writes the record.
+  3. **A time kind.** The record's time is microseconds UTC only; a chip
+     with no clock has time since boot and a boot counter, and the first
+     hop may stamp arrival.
+  4. **The build's identity** -- a version or content hash -- without
+     which an ID cannot be decoded against the right catalogue (tolk).
+     `program` is a name, not a build.
+  5. **Which optional fields are present**: the record has a version
+     byte and no flags, and an optional field must cost a bit when off,
+     not bytes (holder: an unused field is not free).
+  6. **That the text was cut.** A queue cuts text to its slot, and the
+     record cannot say so; a reader takes a cut sentence for the whole.
+  7. Perhaps **the thread**: a pid, but nothing to tell two threads'
+     interleaved entries apart. A candidate, not yet a need.
+
+  Not missing but to be fixed in the standard: the record's level is a
+  number 1 to 8, flog's a bit 0x01 to 0x80 (bit = 1 << (number - 1));
+  its text is at most 4096 bytes, flog's `FLOG_CONFIG_TEXT_MAX` 512; its
+  subsystem at most 64 characters, which flog's prefixing outgrows up a
+  chain; its `user` and `program` take ASCII only, and a chip's stand-ins
+  are still open. Where the schema lives -- fuzznet's tree, or flog's
+  now that flog is the standard's other user -- is open too, and the
+  layering argues for flog's: the smaller library should not depend on
+  the larger.
 - **The stream is a chain of logs, each appending to the same stream as
   it passes through**; it carries many origins and is split, rerouted,
   merged and reordered. **So every entry describes itself**: its origin
