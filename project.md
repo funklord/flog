@@ -246,11 +246,17 @@ stdio. hal9001 has not been told anything.
    runs a producer thread against a consumer: every entry whole and in
    order, delivered plus dropped equal to sent, ThreadSanitizer silent.
    Remote connections and the origin: still to do.
-6. **flog does not build for an 8-bit part yet**: `config.h` defines
-   `FLOG_CONFIG_TIMESTAMP` outright, which needs `sys/time.h`, and
-   avr-libc has none; a build cannot turn an option off from outside,
-   since `config.h` defines rather than defaults. Constrained targets are
-   first-class, so the options must become overridable per target.
+6. ~~flog builds for an 8-bit part.~~ Done 2026-12-15: a target names
+   its own configuration with `FLOG_CONFIG_FILE`, as lwIP's
+   `lwipopts.h`, since `config.h` defines its options outright;
+   `config_avr.h` is the AVR one (no timestamp, source location or
+   outputs). `make check-avr` compiles the library for an ATmega328P
+   with it -- 3888 bytes of flash and 152 of RAM -- and fails if anything
+   calls an allocator; it skips, saying so, without avr-gcc. It found
+   one: flog's own `asprintf` and `strdup` fallbacks were compiled
+   whenever the libc lacked them, though only the allocating
+   configuration calls them, so `malloc` and `free` came into a build
+   without allocation.
 7. The other languages, starting with C++.
 
 ## Open

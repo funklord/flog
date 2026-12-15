@@ -37,7 +37,15 @@
 #define _GNU_SOURCE
 #endif
 
+//! A target names its own configuration with FLOG_CONFIG_FILE, as lwIP's
+//! lwipopts.h: config.h defines its options outright, so a build could not
+//! turn one off from outside -- and a microcontroller must, starting with
+//! the timestamp, which needs a sys/time.h avr-libc does not have.
+#ifdef FLOG_CONFIG_FILE
+#include FLOG_CONFIG_FILE
+#else
 #include "config.h"
+#endif
 
 //! Buffering keeps messages past the call that made them, so their strings
 //! have to be owned rather than borrowed -- which is what needs an allocator.
@@ -108,7 +116,10 @@
 #endif
 #endif
 
-#ifndef FLOG_HAVE_ASPRINTF
+//! Only with FLOG_CONFIG_ALLOCATION, the one configuration that calls them:
+//! supplied unconditionally they were dead code that still pulled malloc
+//! and free into an 8-bit build without allocation (avr-gcc, 2026-12-15).
+#if defined(FLOG_CONFIG_ALLOCATION) && !defined(FLOG_HAVE_ASPRINTF)
 //! Supplied by flog where the platform has none. Same contract as GNU
 //! asprintf(): on success a newly allocated NUL-terminated string is stored
 //! in *strp and its length excluding the terminator returned; on failure -1
@@ -117,7 +128,7 @@ int asprintf(char **strp, const char *fmt, ...);
 int vasprintf(char **strp, const char *fmt, va_list ap);
 #endif //FLOG_HAVE_ASPRINTF
 
-#ifndef FLOG_HAVE_STRDUP
+#if defined(FLOG_CONFIG_ALLOCATION) && !defined(FLOG_HAVE_STRDUP)
 //! Supplied by flog where the platform has none. Same contract as POSIX
 //! strdup(): a newly allocated copy of s, or NULL if it cannot be made.
 char *strdup(const char *s);

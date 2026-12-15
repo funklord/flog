@@ -8,3 +8,4 @@ __pycache__/
 test_compiled_out_none
 test_compiled_out_info
 test_queue
+avr-check/

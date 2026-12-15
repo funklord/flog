@@ -20,7 +20,7 @@ SRC = flog_msg_id.c flog.c flog_string.c flog_output_stdio.c flog_output_file.c 
 OBJ = $(SRC:.c=.o)
 
 ##Rules
-.PHONY : all lib clean distclean valgrind_test check style style-tool style-source style-docs hooks
+.PHONY : all lib clean distclean valgrind_test check check-avr style style-tool style-source style-docs hooks
 
 all: lib
 
@@ -61,7 +61,7 @@ test_compiled_out_info: test_compiled_out_info.o $(LIB)
 
 #! Runs the assertions. `test` is the demonstration program and prints for a
 #! person to read; this returns non-zero when something is wrong.
-check: test_pool test_queue test_compiled_out_none test_compiled_out_info
+check: test_pool test_queue test_compiled_out_none test_compiled_out_info check-avr
 	./test_pool
 	timeout 120 ./test_queue
 	./test_compiled_out_none
@@ -73,6 +73,27 @@ check: test_pool test_queue test_compiled_out_none test_compiled_out_info
 	want='MARK_LEVEL_CRITICAL MARK_LEVEL_ERROR MARK_LEVEL_INFO MARK_LEVEL_NOTE MARK_LEVEL_WARNING '; \
 	if [ "$$got" != "$$want" ]; then echo "check: compiled to info, found: $$got" >&2; exit 1; fi; \
 	echo "check: compiled-out entries are absent from the objects"
+
+#! Constrained targets are first-class: the library is compiled for an
+#! ATmega328P (2 KB of RAM) with config_avr.h, and must neither fail nor
+#! need an allocator -- without FLOG_CONFIG_ALLOCATION nothing may call
+#! malloc. Skipped, saying so, where avr-gcc is not installed. Objects go to
+#! avr-check/, overwritten on each run.
+AVR_CC  = avr-gcc
+AVR_MCU = atmega328p
+AVR_SRC = flog_msg_id.c flog.c flog_string.c flog_queue.c
+check-avr:
+	@if ! command -v $(AVR_CC) >/dev/null 2>&1; then \
+		echo "check-avr: $(AVR_CC) not installed, skipped"; exit 0; \
+	fi; \
+	mkdir -p avr-check; \
+	for f in $(AVR_SRC); do \
+		$(AVR_CC) -mmcu=$(AVR_MCU) -Os -std=gnu99 -W -Wall -Werror \
+			-DFLOG_CONFIG_FILE='"config_avr.h"' -c $$f -o avr-check/$${f%.c}.o || exit 1; \
+	done; \
+	if avr-nm -u avr-check/*.o | grep -qE ' (malloc|free|realloc|calloc)$$'; then \
+		echo "check-avr: an allocator is called without FLOG_CONFIG_ALLOCATION" >&2; exit 1; fi; \
+	echo "check-avr: builds for $(AVR_MCU), no allocator: $$(avr-size -t avr-check/*.o | tail -1 | awk '{print $$1" bytes of flash, "$$3" of RAM"}')"
 
 doxygen: Doxyfile $(SRC) $(HEADER)
 	$(DOXYGEN)

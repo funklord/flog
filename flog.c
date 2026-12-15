@@ -15,7 +15,7 @@
 #include "flog.h"
 
 
-#ifndef FLOG_HAVE_ASPRINTF
+#if defined(FLOG_CONFIG_ALLOCATION) && !defined(FLOG_HAVE_ASPRINTF)
 
 //! @brief vasprintf() for platforms without one
 //!
@@ -70,7 +70,7 @@ int asprintf(char **strp, const char *fmt, ...)
 
 #endif //FLOG_HAVE_ASPRINTF
 
-#ifndef FLOG_HAVE_STRDUP
+#if defined(FLOG_CONFIG_ALLOCATION) && !defined(FLOG_HAVE_STRDUP)
 
 //! @brief strdup() for platforms without one
 //! @param[in] *s string to copy

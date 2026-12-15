@@ -13,7 +13,15 @@
 #ifndef FLOG_MSG_ID_H
 #define FLOG_MSG_ID_H
 
+//! A target names its own configuration with FLOG_CONFIG_FILE, as lwIP's
+//! lwipopts.h: config.h defines its options outright, so a build could not
+//! turn one off from outside -- and a microcontroller must, starting with
+//! the timestamp, which needs a sys/time.h avr-libc does not have.
+#ifdef FLOG_CONFIG_FILE
+#include FLOG_CONFIG_FILE
+#else
 #include "config.h"
+#endif
 
 //! Amount of msg_id entries reserved for passing errno values
 //! @todo make configurable, move out
