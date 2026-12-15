@@ -479,6 +479,44 @@ typedef struct {
 //! These can be appended to each other in a tree structure (by using flog_append_sublog())
 //! to form good flow and structure in software.
 //! Sublogs are created for 3 main purposes: namespacing, multiple outputs and filtering
+//! A connection: what one log emits, passed on to a receiving log.
+
+//! Logs connect like Qt's signals and slots (holder, 2026-12-15): a log
+//! emits without knowing who receives, and anything connected to it does.
+//! The receiver is a log, which filters with its own accepted_msg_type,
+//! prefixes its name to the subsystem, runs its output and passes the entry
+//! on along its own connections -- so a chain is logs connected to logs.
+//!
+//! THE CONNECTION IS THE CALLER'S STORAGE, not a field of the receiver.
+//! Until 2026-12-15 the link lived in the receiving log, so a log could sit
+//! under one parent only, and two libraries could not both feed one
+//! program's log. Now a receiver takes any number of sources, and wiring
+//! costs no allocation. At run time:
+//!
+//!     static flog_connection_t to_console;
+//!     flog_connect(&app, &to_console, &console, FLOG_ACCEPT_INFO);
+//!
+//! and STATICALLY, for a target that wires its chain at build time -- no
+//! call, nothing to fail, the chain in place before main() runs:
+//!
+//!     static flog_t app;
+//!     static flog_connection_t to_console =
+//!             { &console, FLOG_ACCEPT_INFO, &app, NULL };
+//!     static flog_t app = { .accepted_msg_type = FLOG_ACCEPT_ALL,
+//!                           .output_stop_on_error = 1,
+//!                           .first_connection = &to_console };
+//!
+//! A connection is by pointer, made by the program; a library logs to the
+//! handle it was given and connects nothing. The owner disconnects before
+//! freeing either end.
+typedef struct flog_connection_t {
+	struct flog_t *receiver;                //!< the log that receives
+	flog_msg_type_t accept;                 //!< what this connection passes, besides the receiver's own mask
+	struct flog_t *source;                  //!< the log it is connected to, or NULL
+	struct flog_connection_t *next;         //!< the source's next connection
+} flog_connection_t;
+
+
 typedef struct flog_t {
 	char *name;                             //!< name of log
 	flog_msg_type_t accepted_msg_type;      //!< bitmask of which messages to accept
@@ -490,18 +528,15 @@ typedef struct flog_t {
 	flog_msg_t **msg;                       //!< array of messages
 	uint_fast16_t msg_amount;               //!< amount of messages in array
 	uint_fast16_t msg_max;                  //!< maximum amount of buffered messages
-	//! Sublogs are an INTRUSIVE LIST rather than an array: a parent holds
-	//! its first child and each child holds its next sibling. The array it
-	//! replaced had to be grown with realloc, which made building a log tree
-	//! the one structural operation that could fail for want of memory --
-	//! in a library whose job is to still work when things are going wrong.
-	//! A list costs one pointer per log, cannot fail, and has no bound.
-	//!
-	//! A log may sit in only one parent, which the array did not enforce
-	//! either. flog_append_sublog() refuses a second parent rather than
-	//! corrupting both lists.
-	struct flog_t *first_sublog;            //!< first child, or NULL
-	struct flog_t *next_sibling;            //!< next child of the same parent
+	//! What this log passes its entries on to, in the order connected.
+	//! The connections are the caller's storage, so wiring a chain never
+	//! allocates and has no bound.
+	struct flog_connection_t *first_connection;
+	//! The connection flog_append_sublog() uses to hang this log under a
+	//! parent: one per log, so a log has at most one parent that way.
+	//! flog_connect() with a connection of the caller's own has no such
+	//! limit.
+	struct flog_connection_t sublog_link;
 } flog_t;
 
 
@@ -525,6 +560,8 @@ void destroy_flog_t(flog_t *p);
 int flog_add_msg(flog_t *p,flog_msg_t *msg);
 void flog_clear_msg_buffer(flog_t *p);
 int flog_append_sublog(flog_t *p,flog_t *sublog);
+int flog_connect(flog_t *source,flog_connection_t *c,flog_t *receiver,flog_msg_type_t accept);
+int flog_disconnect(flog_connection_t *c);
 
 #ifdef FLOG_CONFIG_SRC_INFO
 int _flog_print(flog_t *p,const char *subsystem,const char *src_file,uint_fast16_t src_line,const char *src_func,flog_msg_type_t type,flog_msg_id_t msg_id,const char *text);

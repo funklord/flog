@@ -114,9 +114,9 @@ static void test_slots_do_not_alias(void)
 
 //! A sublog tree is built and walked without an allocator.
 //!
-//! The intrusive list replaced a realloc'd array, so appending can no longer
-//! fail -- and a log may sit in only one parent, which the array silently
-//! allowed and this refuses.
+//! The link is a connection the sublog carries, so appending cannot fail
+//! for want of memory -- and a log has one parent this way, which the old
+//! array silently did not enforce and this refuses.
 static void test_sublogs_link_without_allocating(void)
 {
 	flog_t *parent=create_flog_t("parent",FLOG_ACCEPT_ALL);
@@ -127,9 +127,10 @@ static void test_sublogs_link_without_allocating(void)
 		CHECK(flog_append_sublog(parent,one)==0);
 		CHECK(flog_append_sublog(parent,two)==0);
 		//! Order is preserved, as the array did.
-		CHECK(parent->first_sublog==one);
-		CHECK(one->next_sibling==two);
-		CHECK(two->next_sibling==NULL);
+		CHECK(parent->first_connection==&one->sublog_link);
+		CHECK(parent->first_connection->receiver==one);
+		CHECK(parent->first_connection->next==&two->sublog_link);
+		CHECK(two->sublog_link.next==NULL);
 		//! A second parent is refused rather than truncating one of the two
 		//! lists that would then share next_sibling.
 		flog_t *other=create_flog_t("other",FLOG_ACCEPT_ALL);
@@ -195,6 +196,172 @@ static void test_trace_is_off_unless_asked_for_by_name(void)
 }
 
 
+//! Two sources feed one receiver.
+//!
+//! The case the sublog link could not serve: it lived in the receiver, so a
+//! receiver had one parent, and two libraries could not both log into one
+//! program's log. With the connection as the caller's storage, each source
+//! holds its own.
+static void test_two_sources_feed_one_receiver(void)
+{
+	flog_t *lib_a=create_flog_t("a",FLOG_ACCEPT_ALL);
+	flog_t *lib_b=create_flog_t("b",FLOG_ACCEPT_ALL);
+	flog_t *program=create_flog_t("program",FLOG_ACCEPT_ALL);
+	flog_connection_t from_a={0},from_b={0};
+	CHECK(lib_a&&lib_b&&program);
+	if(lib_a&&lib_b&&program) {
+		program->output_func=count_output;
+		CHECK(flog_connect(lib_a,&from_a,program,FLOG_ACCEPT_ALL)==0);
+		CHECK(flog_connect(lib_b,&from_b,program,FLOG_ACCEPT_ALL)==0);
+		delivered=0;
+		flog_print(lib_a,"x",FLOG_INFO,0,"from a");
+		flog_print(lib_b,"x",FLOG_INFO,0,"from b");
+		CHECK(delivered==2);
+		flog_disconnect(&from_a);
+		flog_disconnect(&from_b);
+	}
+	destroy_flog_t(lib_a);
+	destroy_flog_t(lib_b);
+	destroy_flog_t(program);
+}
+
+
+//! A connection filters on its own, before the receiver's mask.
+//!
+//! One log, two receivers: a file taking everything and a console taking
+//! errors -- the filter belongs to the connection, so the receivers need
+//! not know about each other. Two receivers, because with one the entry
+//! nobody wants is already dropped before delivery (flog_is_message_used
+//! asks the connections first), and a missing delivery filter would pass
+//! unseen: it did, until this test was given the file.
+static int to_console;
+static int count_console(flog_t *p, const flog_msg_t *msg)
+{
+	(void)p;
+	(void)msg;
+	to_console++;
+	return(0);
+}
+
+static void test_a_connection_filters_on_its_own(void)
+{
+	flog_t *src=create_flog_t("src",FLOG_ACCEPT_TRACE);
+	flog_t *file=create_flog_t("file",FLOG_ACCEPT_TRACE);
+	flog_t *console=create_flog_t("console",FLOG_ACCEPT_TRACE);
+	flog_connection_t to_file={0},to_cons={0};
+	CHECK(src&&file&&console);
+	if(src&&file&&console) {
+		file->output_func=count_output;
+		console->output_func=count_console;
+		CHECK(flog_connect(src,&to_file,file,FLOG_ACCEPT_TRACE)==0);
+		CHECK(flog_connect(src,&to_cons,console,FLOG_ACCEPT_ONLY_ERROR)==0);
+		delivered=0;
+		to_console=0;
+		flog_print(src,"x",FLOG_INFO,0,"to the file only");
+		flog_print(src,"x",FLOG_ERROR,0,"to both");
+		CHECK(delivered==2);
+		CHECK(to_console==1);
+		flog_disconnect(&to_file);
+		flog_disconnect(&to_cons);
+	}
+	destroy_flog_t(src);
+	destroy_flog_t(file);
+	destroy_flog_t(console);
+}
+
+
+//! Disconnecting one connection leaves the others, and the storage can be
+//! connected again.
+//!
+//! Taking the middle of a singly linked list is where an unlink goes
+//! wrong: the predecessor must skip it, and the tail must still be
+//! reached.
+static void test_disconnect_takes_one_and_keeps_the_rest(void)
+{
+	flog_t *src=create_flog_t("src",FLOG_ACCEPT_ALL);
+	flog_t *r1=create_flog_t("r1",FLOG_ACCEPT_ALL);
+	flog_t *r2=create_flog_t("r2",FLOG_ACCEPT_ALL);
+	flog_t *r3=create_flog_t("r3",FLOG_ACCEPT_ALL);
+	flog_connection_t c1={0},c2={0},c3={0};
+	CHECK(src&&r1&&r2&&r3);
+	if(src&&r1&&r2&&r3) {
+		r1->output_func=count_output;
+		r2->output_func=count_output;
+		r3->output_func=count_output;
+		CHECK(flog_connect(src,&c1,r1,FLOG_ACCEPT_ALL)==0);
+		CHECK(flog_connect(src,&c2,r2,FLOG_ACCEPT_ALL)==0);
+		CHECK(flog_connect(src,&c3,r3,FLOG_ACCEPT_ALL)==0);
+		delivered=0;
+		flog_print(src,"x",FLOG_INFO,0,"three");
+		CHECK(delivered==3);
+		CHECK(flog_disconnect(&c2)==0);
+		CHECK(c2.source==NULL);
+		CHECK(src->first_connection==&c1 && c1.next==&c3);
+		delivered=0;
+		flog_print(src,"x",FLOG_INFO,0,"two");
+		CHECK(delivered==2);
+		//! Disconnecting twice is not an error; connecting again works.
+		CHECK(flog_disconnect(&c2)==0);
+		CHECK(flog_connect(src,&c2,r2,FLOG_ACCEPT_ALL)==0);
+		delivered=0;
+		flog_print(src,"x",FLOG_INFO,0,"three again");
+		CHECK(delivered==3);
+		flog_disconnect(&c1);
+		flog_disconnect(&c2);
+		flog_disconnect(&c3);
+		CHECK(src->first_connection==NULL);
+	}
+	destroy_flog_t(src);
+	destroy_flog_t(r1);
+	destroy_flog_t(r2);
+	destroy_flog_t(r3);
+}
+
+
+//! Connecting is refused where it would corrupt a list or loop at once.
+static void test_connect_refuses_what_would_break(void)
+{
+	flog_t *a=create_flog_t("a",FLOG_ACCEPT_ALL);
+	flog_t *b=create_flog_t("b",FLOG_ACCEPT_ALL);
+	flog_connection_t c={0};
+	CHECK(a&&b);
+	if(a&&b) {
+		CHECK(flog_connect(a,&c,a,FLOG_ACCEPT_ALL)!=0);
+		CHECK(flog_connect(NULL,&c,b,FLOG_ACCEPT_ALL)!=0);
+		CHECK(flog_connect(a,&c,b,FLOG_ACCEPT_ALL)==0);
+		//! The same storage in a second list would make `next` mean two
+		//! things.
+		CHECK(flog_connect(b,&c,a,FLOG_ACCEPT_ALL)!=0);
+		CHECK(b->first_connection==NULL);
+		flog_disconnect(&c);
+	}
+	destroy_flog_t(a);
+	destroy_flog_t(b);
+}
+
+
+//! A chain wired by constant initializers works with no call at all.
+//!
+//! What a microcontroller does: the chain is in place before main() runs,
+//! so there is nothing to fail and nothing to allocate.
+static flog_t static_console;
+static flog_t static_app;
+static flog_connection_t static_to_console =
+        { &static_console, FLOG_ACCEPT_INFO, &static_app, NULL };
+static flog_t static_console = { .accepted_msg_type = FLOG_ACCEPT_ALL,
+                                 .output_func = count_output };
+static flog_t static_app = { .accepted_msg_type = FLOG_ACCEPT_ALL,
+                             .first_connection = &static_to_console };
+
+static void test_a_static_chain_needs_no_call(void)
+{
+	delivered=0;
+	flog_print(&static_app,"x",FLOG_INFO,0,"passed");
+	flog_print(&static_app,"x",FLOG_DEBUG,0,"filtered by the connection");
+	CHECK(delivered==1);
+}
+
+
 int main(void)
 {
 	test_the_pool_hands_out_its_slots_and_then_refuses();
@@ -202,6 +369,11 @@ int main(void)
 	test_slots_do_not_alias();
 	test_sublogs_link_without_allocating();
 	test_trace_is_off_unless_asked_for_by_name();
+	test_two_sources_feed_one_receiver();
+	test_a_connection_filters_on_its_own();
+	test_disconnect_takes_one_and_keeps_the_rest();
+	test_connect_refuses_what_would_break();
+	test_a_static_chain_needs_no_call();
 	if(failures) {
 		fprintf(stderr,"test_pool: %d failure(s)\n",failures);
 		return(1);

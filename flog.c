@@ -205,8 +205,8 @@ void init_flog_t(flog_t *p)
 	//p->msg=NULL;
 	//p->msg_amount=0;
 	//p->msg_max=0;
-	//p->first_sublog=NULL;
-	//p->next_sibling=NULL;
+	//p->first_connection=NULL;
+	//p->sublog_link is all NULL: not connected
 }
 
 
@@ -385,9 +385,10 @@ int flog_add_msg(flog_t *p,flog_msg_t *msg)
 	if(stack_depth+1 < FLOG_CONFIG_RECURSIVE_MAX_STACK_DEPTH) {
 		stack_depth++;
 #endif
-		//add message to sublogs
-		for(flog_t *sub=p->first_sublog;sub;sub=sub->next_sibling)
-			e+=flog_add_msg(sub,&outmsg);
+		//pass the message on along this log's connections
+		for(flog_connection_t *c=p->first_connection;c;c=c->next)
+			if(outmsg.type & c->accept)
+				e+=flog_add_msg(c->receiver,&outmsg);
 #ifdef FLOG_CONFIG_RECURSIVE_MAX_STACK_DEPTH
 		stack_depth--;
 	}
@@ -417,35 +418,93 @@ void flog_clear_msg_buffer(flog_t *p)
 #endif //FLOG_CONFIG_MSG_BUFFER
 
 
+//! connect a log to a receiver
+
+//! Entries `source` emits pass along `c` to `receiver`, filtered by
+//! `accept` and then by the receiver's own mask. `c` is the caller's
+//! storage and must stay alive while connected; connections are tried in
+//! the order made. Any number may lead to one receiver.
+//! @param[in,out] source the log that emits
+//! @param[in,out] c the connection, not yet connected
+//! @param[in] receiver the log that receives
+//! @param[in] accept what this connection passes (FLOG_ACCEPT_TRACE for all)
+//! @retval 0 success
+//! @retval 1 refused: a NULL, a log connected to itself, or `c` already
+//!         connected -- one connection in two lists would make `next` mean
+//!         two things and cut one of them short
+int flog_connect(flog_t *source,flog_connection_t *c,flog_t *receiver,flog_msg_type_t accept)
+{
+	if(!source || !c || !receiver)
+		return(1);
+	if(source==receiver) {
+		flog_print(source->error_log,NULL,FLOG_ERROR,0,"cannot connect a log to itself (causes circular dependency)");
+		return(1);
+	}
+	if(c->source)
+		return(1);
+	c->receiver=receiver;
+	c->accept=accept;
+	c->source=source;
+	c->next=NULL;
+	//! Appended at the tail, so receivers get entries in the order they
+	//! were connected, which is what the sublog array did.
+	if(!source->first_connection) {
+		source->first_connection=c;
+	} else {
+		flog_connection_t *last=source->first_connection;
+		while(last->next)
+			last=last->next;
+		last->next=c;
+	}
+	return(0);
+}
+
+
+//! take a connection out of its source's list
+
+//! The connection's storage is the caller's again, and may be connected
+//! anew. Disconnecting one that is not connected is not an error.
+//! @param[in,out] c the connection
+//! @retval 0 disconnected, or was not connected
+//! @retval 1 refused: NULL, or not in the list its source names
+int flog_disconnect(flog_connection_t *c)
+{
+	if(!c)
+		return(1);
+	if(!c->source)
+		return(0);
+	flog_connection_t **at=&c->source->first_connection;
+	while(*at && *at!=c)
+		at=&(*at)->next;
+	if(!*at)
+		return(1);
+	*at=c->next;
+	c->source=NULL;
+	c->next=NULL;
+	return(0);
+}
+
+
 //! add a sublog to a log
 
+//! Hangs `sublog` under `p`: what `p` emits passes to `sublog`, filtered by
+//! the sublog's own mask. It is flog_connect() with the connection the
+//! sublog carries, so a log has one parent this way; flog_connect() with a
+//! connection of the caller's own gives it any number.
 //! @param[in,out] *p target log
 //! @param[in] *sublog log to add
 //! @retval 0 success
+//! @retval 1 refused: a NULL, the log itself, or a sublog that already has
+//!         a parent
 int flog_append_sublog(flog_t *p,flog_t *sublog)
 {
-	if(!p)
+	if(!p || !sublog)
 		return(1);
 	if(p==sublog) {
 		flog_print(p->error_log,NULL,FLOG_ERROR,0,"cannot append log to itself (causes circular dependency)");
 		return(1);
 	}
-	//! Refused if it already has a parent: one log in two lists would make
-	//! next_sibling mean two different things and silently truncate one of
-	//! them. The array could not detect this and so allowed it.
-	if(sublog->next_sibling)
-		return(1);
-	//! Appended at the tail, so messages reach sublogs in the order they
-	//! were added, which is what the array did.
-	if(!p->first_sublog) {
-		p->first_sublog=sublog;
-	} else {
-		flog_t *last=p->first_sublog;
-		while(last->next_sibling)
-			last=last->next_sibling;
-		last->next_sibling=sublog;
-	}
-	return(0);
+	return(flog_connect(p,&sublog->sublog_link,sublog,FLOG_ACCEPT_TRACE));
 }
 
 
@@ -469,8 +528,8 @@ int flog_is_message_used(flog_t *p,flog_msg_type_t type)
 		if(stack_depth+1 < FLOG_CONFIG_RECURSIVE_MAX_STACK_DEPTH) {
 			stack_depth++;
 #endif
-			for(flog_t *sub=p->first_sublog;sub;sub=sub->next_sibling) {
-				if(flog_is_message_used(sub,type)) {
+			for(flog_connection_t *c=p->first_connection;c;c=c->next) {
+				if((type & c->accept) && flog_is_message_used(c->receiver,type)) {
 #ifdef FLOG_CONFIG_RECURSIVE_MAX_STACK_DEPTH
 					stack_depth--;
 #endif

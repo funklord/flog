@@ -45,9 +45,9 @@ logs), configured at build time in `config.h`.
 | `test_pool.c` | the assertions (`make check`) |
 | `test.c` | a demonstration program (`make test`), printed for a person |
 
-**One output per log today**: `flog_t` has one `output_func` and a list
-of sublogs; an entry travels up the tree to the parent's output. That is
-a static direct connection, and what section *Connections* generalises.
+**A log has one output and any number of connections**: `flog_t`'s
+`output_func`, and `first_connection`, a list of `flog_connection_t` in
+the caller's storage, along which an entry passes to receiving logs.
 
 ## The plan
 
@@ -224,9 +224,13 @@ stdio. hal9001 has not been told anything.
    now, since a compiled-out call cannot return a result; no consumer used
    one. `make clean` does not yet remove the two probe binaries
    (`test_compiled_out_none`, `_info`); `.gitignore` covers them.
-4. The connection model in C: the struct, emit walking a list, static
-   tables, direct connections first -- the existing single output as the
-   first case.
+4. ~~Direct connections in C.~~ Done 2026-12-15: `flog_connection_t`,
+   the caller's storage, with `flog_connect` and `flog_disconnect`; a
+   receiver takes any number of sources, which the sublog link -- stored
+   in the receiver -- could not; a static chain is constant initializers,
+   no call; each connection filters on its own. `flog_append_sublog`
+   keeps its meaning, on a connection the sublog carries. Still open
+   here: the cycle guard is a depth counter, not the entries' names.
 5. Queued and remote connections; the entry's self-describing origin.
 6. The other languages, starting with C++.
 
