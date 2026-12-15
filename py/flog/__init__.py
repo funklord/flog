@@ -101,11 +101,18 @@ class log:
 		self.accept = accept
 		self.output = None
 		self.output_errors = 0
+		#: The output stops being called after its first error, as in C, so
+		#: a full disk or a closed pipe is not retried on every entry.
+		self.stop_on_error = True
 		self._out = []
 
 	def set_output(self, output):
 		"""output(entry) is called with each entry this log accepts."""
 		self.output = output
+		self.output_errors = 0
+
+	def _output_live(self):
+		return self.output is not None and not (self.stop_on_error and self.output_errors)
 
 	def deliver(self, e):
 		"""Filter, prefix, output, pass on. What the calls use, and what a
@@ -117,7 +124,7 @@ class log:
 			return
 		if self.name:
 			e = e.copy(self.name + "/" + e.subsystem if e.subsystem else self.name)
-		if self.output is not None:
+		if self._output_live():
 			try:
 				self.output(e)
 			except Exception:
@@ -136,7 +143,7 @@ class log:
 	def _used_at(self, type, depth):
 		if not type & self.accept:
 			return False
-		if self.output is not None:
+		if self._output_live():
 			return True
 		if depth + 1 < MAX_DEPTH:
 			for c in self._out:

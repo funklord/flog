@@ -72,11 +72,15 @@ class capture(logging.Handler):
 		e = flog.entry(subsystem, _from_logging(record.levelno), 0,
 		               record.getMessage(), record.created,
 		               record.pathname, record.lineno, record.funcName)
+		# Saved and put back, not set False: a capture nested inside another
+		# capture's output must not end the outer one's guard, or the outer
+		# record went back to logging a second time (review, 2026-12-15).
+		was = getattr(_state, "capturing", False)
 		_state.capturing = True
 		try:
 			self.into.deliver(e)
 		finally:
-			_state.capturing = False
+			_state.capturing = was
 
 
 def capture_logging(into, logger=None):
@@ -98,9 +102,15 @@ def to_logging(e):
 	record = logger.makeRecord(logger.name, level, e.src_file or "(unknown file)",
 	                           e.src_line or 0, e.text, None, None, e.src_func)
 	if e.timestamp is not None:
+		# The entry's own time, milliseconds included: setting `created`
+		# alone left `msecs` from the moment the record was made here
+		# (review, 2026-12-15).
 		record.created = e.timestamp
+		record.msecs = (e.timestamp - int(e.timestamp)) * 1000.0
+		record.relativeCreated = (e.timestamp - logging._startTime) * 1000.0
+	was = getattr(_state, "forwarding", False)
 	_state.forwarding = True
 	try:
 		logger.handle(record)
 	finally:
-		_state.forwarding = False
+		_state.forwarding = was

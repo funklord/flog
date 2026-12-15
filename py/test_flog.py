@@ -101,12 +101,23 @@ class chain(unittest.TestCase):
 
 	def test_an_output_that_raises_is_counted_not_raised(self):
 		app = flog.log("app")
+		calls = []
 
 		def broken(e):
+			calls.append(e)
 			raise RuntimeError("disk full")
 		app.set_output(broken)
 		flog.print(app, "x", flog.INFO, 0, "must not break the program")
 		self.assertEqual(app.output_errors, 1)
+		#: And stops being called, as in C, unless asked to go on.
+		flog.print(app, "x", flog.INFO, 0, "not retried")
+		self.assertEqual(len(calls), 1)
+		self.assertFalse(app.used(flog.INFO))
+		app.set_output(broken)
+		app.stop_on_error = False
+		flog.print(app, "x", flog.INFO, 0, "three")
+		flog.print(app, "x", flog.INFO, 0, "four")
+		self.assertEqual(len(calls), 3)
 
 
 class compiling_out(unittest.TestCase):
@@ -241,6 +252,29 @@ class stdlib_bridge(unittest.TestCase):
 		self.assertEqual(len(got.entries), 2)
 		self.assertEqual(len(self.records), 2)
 		self.assertEqual(self.records[-1].getMessage(), "from flog")
+
+	def test_a_record_keeps_its_own_milliseconds(self):
+		gui = flog.log("flogtest", flog.ACCEPT_TRACE)
+		gui.set_output(stdlib_logging.to_logging)
+		gui.deliver(flog.entry("net", flog.ERROR, 0, "at a quarter", 1700000000.25))
+		self.assertAlmostEqual(self.records[-1].msecs, 250.0, places=3)
+
+	def test_a_nested_capture_does_not_double_a_record(self):
+		"""An output in the capturing chain that logs through logging
+		itself, before the connection to logging runs: its own capture
+		ended the outer guard, and the outer record went back to logging a
+		second time (review, 2026-12-15)."""
+		program = flog.log(None, flog.ACCEPT_TRACE)
+		side = flog.log(None, flog.ACCEPT_TRACE)
+		mirror = flog.log(None, flog.ACCEPT_TRACE)
+		side.set_output(lambda e: logging.getLogger("flogtest").info("side note")
+		                if e.text == "once" else None)
+		mirror.set_output(stdlib_logging.to_logging)
+		flog.connection(program, side)
+		flog.connection(program, mirror)
+		self.handlers.append(stdlib_logging.capture_logging(program, self.logger))
+		logging.getLogger("flogtest").warning("once")
+		self.assertEqual([r.getMessage() for r in self.records].count("once"), 1)
 
 
 if __name__ == "__main__":
