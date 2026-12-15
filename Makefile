@@ -15,8 +15,8 @@ DOXYGEN  = doxygen
 VALGRIND = valgrind -v --leak-check=full
 
 ##Files
-HEADER = config.h flog_msg_id.h flog.h flog_string.h flog_output_stdio.h flog_output_file.h
-SRC = flog_msg_id.c flog.c flog_string.c flog_output_stdio.c flog_output_file.c
+HEADER = config.h flog_msg_id.h flog.h flog_string.h flog_output_stdio.h flog_output_file.h flog_queue.h
+SRC = flog_msg_id.c flog.c flog_string.c flog_output_stdio.c flog_output_file.c flog_queue.c
 OBJ = $(SRC:.c=.o)
 
 ##Rules
@@ -38,6 +38,10 @@ test: $(LIB) $(HEADER) test.o
 test_pool: $(LIB) $(HEADER) test_pool.o
 	$(CC) $(LDFLAGS) test_pool.o $(LIB) -o $@
 
+#! The queue's tests run a producer thread against a consumer.
+test_queue: $(LIB) $(HEADER) test_queue.o
+	$(CC) $(LDFLAGS) test_queue.o $(LIB) -lpthread -o $@
+
 #! The compile-out switch, built both ways from one probe. The binaries
 #! check what reached an output; the objects are read for what must not be
 #! in the code at all -- a removed entry's string, and with nothing compiled
@@ -57,8 +61,9 @@ test_compiled_out_info: test_compiled_out_info.o $(LIB)
 
 #! Runs the assertions. `test` is the demonstration program and prints for a
 #! person to read; this returns non-zero when something is wrong.
-check: test_pool test_compiled_out_none test_compiled_out_info
+check: test_pool test_queue test_compiled_out_none test_compiled_out_info
 	./test_pool
+	timeout 120 ./test_queue
 	./test_compiled_out_none
 	./test_compiled_out_info
 	@n=$$(strings test_compiled_out_none.o | grep -c MARK_LEVEL_); \

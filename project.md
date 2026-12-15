@@ -232,7 +232,26 @@ stdio. hal9001 has not been told anything.
    keeps its meaning, on a connection the sublog carries. Still open
    here: the cycle guard is a depth counter, not the entries' names.
 5. Queued and remote connections; the entry's self-describing origin.
-6. The other languages, starting with C++.
+   **Queued: done 2026-12-15** (`flog_queue.h`): a queue's inlet is a log
+   that producers connect to, and `flog_queue_drain` emits what was
+   queued into the outlet in the consumer's context; one producer, one
+   consumer, no lock, as hal9001's `ring_buffer.h`. **The index is one
+   byte on 8-bit and 16-bit parts** (holder): measured with avr-gcc for an
+   ATmega328P, an ordered one-byte load and store are a plain `ldd` and
+   `st`, while a 16-bit ordered load calls `__atomic_load_2`. Slots copy
+   the entry's strings, cut to `FLOG_CONFIG_QUEUE_TEXT_MAX` (80) and
+   `_SUBSYSTEM_MAX` (32) -- small defaults chosen for a part with two
+   kilobytes of RAM, not yet the holder's -- and a full queue drops; the
+   next drain reports what was dropped or cut, as a warning. `test_queue`
+   runs a producer thread against a consumer: every entry whole and in
+   order, delivered plus dropped equal to sent, ThreadSanitizer silent.
+   Remote connections and the origin: still to do.
+6. **flog does not build for an 8-bit part yet**: `config.h` defines
+   `FLOG_CONFIG_TIMESTAMP` outright, which needs `sys/time.h`, and
+   avr-libc has none; a build cannot turn an option off from outside,
+   since `config.h` defines rather than defaults. Constrained targets are
+   first-class, so the options must become overridable per target.
+7. The other languages, starting with C++.
 
 ## Open
 
