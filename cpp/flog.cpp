@@ -43,6 +43,7 @@ void log::set_output(output_function output, void *data) noexcept
 {
 	output_ = output;
 	output_data_ = data;
+	output_errors_ = 0;
 }
 
 
@@ -61,14 +62,15 @@ void log::deliver_at(const flog_msg_t &entry, int depth) noexcept
 	flog_msg_t out = entry;
 	char path[FLOG_CONFIG_TEXT_MAX];
 	if(name_[0]) {
-		if(entry.subsystem) {
+		//! An empty subsystem is none, as in C: "app" and not "app/".
+		if(entry.subsystem && entry.subsystem[0]) {
 			snprintf(path, sizeof(path), "%s/%s", name_, entry.subsystem);
 			out.subsystem = path;
 		} else {
 			out.subsystem = name_;
 		}
 	}
-	if(output_ && output_(output_data_, out))
+	if(output_live() && output_(output_data_, out))
 		output_errors_++;
 	if(may_recurse(depth))
 		for(connection *c = first_out_; c; c = c->next_out_)
@@ -87,7 +89,7 @@ bool log::used_at(flog_msg_type_t type, int depth) const noexcept
 {
 	if(!(type & accept_))
 		return(false);
-	if(output_)
+	if(output_live())
 		return(true);
 	if(may_recurse(depth))
 		for(const connection *c = first_out_; c; c = c->next_out_)
@@ -149,7 +151,11 @@ void connection::disconnect() noexcept
 static void fill_and_deliver(flog::log *p, flog_msg_t &msg)
 {
 #ifdef FLOG_CONFIG_TIMESTAMP
+#ifdef FLOG_CONFIG_TIMESTAMP_USEC
 	gettimeofday(&msg.timestamp, nullptr);
+#else
+	msg.timestamp = time(nullptr);
+#endif
 #endif
 	p->deliver(msg);
 }
@@ -167,7 +173,7 @@ int _flog_print(flog::log *p, const char *subsystem, flog_msg_type_t type,
 	if(!p || !p->used(type))
 		return(0);
 	flog_msg_t msg = {};
-	msg.subsystem = subsystem;
+	msg.subsystem = subsystem && subsystem[0] ? subsystem : nullptr;
 #ifdef FLOG_CONFIG_SRC_INFO
 	msg.src_file = src_file;
 	msg.src_line = src_line;
@@ -199,7 +205,7 @@ int _flog_printf(flog::log *p, const char *subsystem, flog_msg_type_t type,
 	vsnprintf(text, sizeof(text), textf, ap);
 	va_end(ap);
 	flog_msg_t msg = {};
-	msg.subsystem = subsystem;
+	msg.subsystem = subsystem && subsystem[0] ? subsystem : nullptr;
 #ifdef FLOG_CONFIG_SRC_INFO
 	msg.src_file = src_file;
 	msg.src_line = src_line;

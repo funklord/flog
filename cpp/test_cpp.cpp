@@ -197,6 +197,65 @@ static void test_the_bridges_carry_an_entry_both_ways()
 }
 
 
+//! A loop through the bridge ends. Each side bounds its own recursion, but
+//! a crossing started the other side's count afresh, so a C log feeding a
+//! C++ log whose output led back recursed until the stack ran out (review,
+//! 2026-12-15).
+static void test_a_loop_through_the_bridge_ends()
+{
+	capture got;
+	flog_t c_log;
+	init_flog_t(&c_log);
+	flog::log cpp_log("cpp");
+	flog::log watcher(nullptr, FLOG_ACCEPT_TRACE);
+	watcher.set_output(capture_output, &got);
+	flog::connection watch(cpp_log, watcher);
+	flog::receive_from(c_log, cpp_log);
+	cpp_log.set_output(flog::to_c, &c_log);
+	flog_print(&c_log, "x", FLOG_INFO, 0, "round the bridge");
+	CHECK(got.count > 0);
+	CHECK(got.count <= FLOG_CONFIG_RECURSIVE_MAX_STACK_DEPTH);
+}
+
+
+//! An empty subsystem is none, as in C: the log's name alone.
+static void test_an_empty_subsystem_is_none()
+{
+	capture got;
+	flog::log app("app");
+	app.set_output(capture_output, &got);
+	flog_print(&app, "", FLOG_INFO, 0, "x");
+	CHECK(std::strcmp(got.subsystem, "app") == 0);
+}
+
+
+//! An output stops after its first error, as C's does by default.
+static int failing_calls;
+static int failing_output(void *, const flog_msg_t &)
+{
+	failing_calls++;
+	return(1);
+}
+
+static void test_an_output_stops_after_its_first_error()
+{
+	flog::log app("app");
+	app.set_output(failing_output, nullptr);
+	failing_calls = 0;
+	flog_print(&app, "x", FLOG_INFO, 0, "one");
+	flog_print(&app, "x", FLOG_INFO, 0, "two");
+	CHECK(failing_calls == 1);
+	CHECK(app.output_errors() == 1);
+	CHECK(!app.used(FLOG_INFO));
+	//! Asked to go on, it does.
+	app.set_output(failing_output, nullptr);
+	app.set_stop_on_error(false);
+	flog_print(&app, "x", FLOG_INFO, 0, "three");
+	flog_print(&app, "x", FLOG_INFO, 0, "four");
+	CHECK(failing_calls == 3);
+}
+
+
 int main()
 {
 	test_the_c_macro_logs_into_a_cpp_log();
@@ -207,6 +266,9 @@ int main()
 	test_connect_refuses_what_would_break();
 	test_a_cycle_ends();
 	test_the_bridges_carry_an_entry_both_ways();
+	test_a_loop_through_the_bridge_ends();
+	test_an_empty_subsystem_is_none();
+	test_an_output_stops_after_its_first_error();
 	if(failures) {
 		std::fprintf(stderr, "test_cpp: %d failure(s)\n", failures);
 		return(1);

@@ -64,13 +64,21 @@ void handler(QtMsgType type, const QMessageLogContext &context, const QString &m
 		entry.src_func = context.function;
 #endif
 #ifdef FLOG_CONFIG_TIMESTAMP
+#ifdef FLOG_CONFIG_TIMESTAMP_USEC
 		gettimeofday(&entry.timestamp, nullptr);
+#else
+		entry.timestamp = time(nullptr);
+#endif
 #endif
 		entry.type = from_qt(type);
 		entry.text = text.constData();
+		//! Saved and put back, not set false: a capture nested inside
+		//! another's output must not end the outer one's guard (review,
+		//! 2026-12-15, found in the Python bridge's same pattern).
+		const bool was_capturing = capturing;
 		capturing = true;
 		into->deliver(entry);
-		capturing = false;
+		capturing = was_capturing;
 	}
 	if(previous_handler && (keep_previous_handler || forwarding))
 		previous_handler(type, context, message);
@@ -160,6 +168,7 @@ int to_qt(void *, const flog_msg_t &entry)
 	const QMessageLogger logger;
 #endif
 	const QString text = entry.text ? QString::fromUtf8(entry.text) : QString();
+	const bool was_forwarding = forwarding;
 	forwarding = true;
 	if(entry.type & (FLOG_CRITICAL | FLOG_ERROR))
 		logger.critical(category).noquote() << text;
@@ -169,7 +178,7 @@ int to_qt(void *, const flog_msg_t &entry)
 		logger.info(category).noquote() << text;
 	else
 		logger.debug(category).noquote() << text;
-	forwarding = false;
+	forwarding = was_forwarding;
 	return(0);
 }
 
@@ -200,9 +209,11 @@ int entry_model::output(void *model, const flog_msg_t &entry)
 {
 	entry_model *m = static_cast<entry_model *>(model);
 	row r;
-#ifdef FLOG_CONFIG_TIMESTAMP
+#if defined(FLOG_CONFIG_TIMESTAMP) && defined(FLOG_CONFIG_TIMESTAMP_USEC)
 	r.time = QDateTime::fromMSecsSinceEpoch(static_cast<qint64>(entry.timestamp.tv_sec) * 1000
 	                                        + entry.timestamp.tv_usec / 1000);
+#elif defined(FLOG_CONFIG_TIMESTAMP)
+	r.time = QDateTime::fromSecsSinceEpoch(static_cast<qint64>(entry.timestamp));
 #else
 	r.time = QDateTime::currentDateTime();
 #endif

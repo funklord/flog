@@ -58,6 +58,10 @@ public:
 	void set_output(output_function output, void *data) noexcept;
 	//! How many times the output returned an error.
 	unsigned output_errors() const noexcept { return(output_errors_); }
+	//! Whether the output stops being called after its first error -- the
+	//! default, as in C (output_stop_on_error), so a full disk or a closed
+	//! pipe is not retried on every entry. set_output() starts it afresh.
+	void set_stop_on_error(bool stop) noexcept { stop_on_error_ = stop; }
 
 	//! Deliver an entry: filter, prefix, output, pass on. What the macros
 	//! call, and what a bridge or an extension calls with an entry built
@@ -77,6 +81,8 @@ private:
 	output_function output_ = nullptr;
 	void *output_data_ = nullptr;
 	unsigned output_errors_ = 0;
+	bool stop_on_error_ = true;
+	bool output_live() const noexcept { return(output_ && !(stop_on_error_ && output_errors_)); }
 	connection *first_out_ = nullptr;   //!< what this log passes entries to
 	connection *first_in_ = nullptr;    //!< what passes entries to this log
 };
