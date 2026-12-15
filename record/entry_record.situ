@@ -1,0 +1,118 @@
+// flog's standard log record: one entry as binary fields, the same in
+// every language and on every hop of a chain.
+//
+// FUZZNET'S RECORD, VERSION 2 (holder, 2026-12-15: fuzznet's record is the
+// standard set of fields, its schema moves to flog, and what it left out is
+// added). Version 1 is fuzznet's log/entry_record.situ, sec 457, written for
+// fuzznet's estate logging; every field of it is here, in its order and its
+// encoding, so an entry fuzznet records converts to this one by adding a
+// flags byte of zero. The schema lives in flog because flog is the standard
+// and fuzznet one of its users: the smaller library does not depend on the
+// larger.
+//
+// WHAT VERSION 2 ADDS, each behind a bit of `flags`, so a field that is off
+// costs that bit and nothing else (holder: an unused field is not free):
+//
+//   - a message ID, for embedded and certified programs, which prefer them
+//     (holder), with the ID and the text both present where the text
+//     clarifies this occurrence (holder);
+//   - the arguments of an ID-only entry, as bytes a catalogue decodes --
+//     tolk's, for the program and build named below;
+//   - the source location, which flog in C, C++, Qt and Python all carry
+//     and version 1 dropped at the first hop;
+//   - the build's identity, without which an ID cannot be decoded against
+//     the right catalogue;
+//   - a time kind: since boot, with a boot counter, for a part with no
+//     clock -- `time_us` is then microseconds since that boot;
+//   - a mark that the text was cut, by a queue's slot or a limit, so a
+//     reader does not take a cut sentence for the whole.
+//
+// Not added, a candidate only: the thread.
+//
+// The level is a number 1 to 8, as version 1; flog's bit for it is
+// 1 << (level - 1). Big-endian, as fuzznet writes everything.
+
+target buffer;
+endian big;
+// The flags byte reads from its most significant bit: has_msg_id is 0x80.
+bit_order msb_first;
+
+enum flog_entry_level : u8 {
+	critical = 1,
+	error    = 2,
+	warning  = 3,
+	note     = 4,
+	info     = 5,
+	verbose  = 6,
+	debug    = 7,
+	trace    = 8,
+}
+
+// An entry's name: machine / user / program / pid@start#position. Version
+// 1's, unchanged: it names this entry and no other, wherever it travels.
+struct flog_entry_name_record {
+	u8   machine[16];                    // /etc/machine-id's 128 bits
+	u8   user_len    [min = 1, max = 64];
+	u8   user[user_len]         [chars = "a-zA-Z0-9_.+$-"];
+	u8   program_len [min = 1, max = 64];
+	u8   program[program_len]   [chars = "a-zA-Z0-9_.+$-"];
+	u32  pid;
+	u64  start_ms;                       // the process's start, ms since the epoch
+	u64  position;                       // its place in the instance's entries
+}
+
+// Where in the source the entry was written.
+struct flog_entry_source_record {
+	u8   file_len    [max = 255];
+	u8   file[file_len];
+	u32  line;
+	u8   function_len [max = 255];
+	u8   function[function_len];
+}
+
+// An ID-only entry's arguments, raw: the catalogue for the entry's
+// program and build says what they are.
+struct flog_entry_arguments_record {
+	u16  arguments_len [max = 1024];
+	u8   arguments[arguments_len];
+}
+
+// Which build wrote the entry: what an ID is decoded against.
+struct flog_entry_build_record {
+	u8   build_len   [min = 1, max = 64];
+	u8   build[build_len];
+}
+
+struct flog_entry_record {
+	u8                     version       [must_eq = 2];
+	// What follows beyond version 1's fields, one bit each.
+	u1                     has_msg_id;
+	u1                     has_arguments;
+	u1                     has_source;
+	u1                     has_build;
+	u1                     time_since_boot;
+	u1                     text_cut;
+	u2                     reserved_flags [must_eq = 0];
+	flog_entry_level       level;
+	u64                    time_us;      // UTC since the epoch; since boot if time_since_boot
+	u32                    boot_count[time_since_boot];
+	flog_entry_name_record name;
+	u8                     subsystem_len [min = 1, max = 64];
+	u8                     subsystem[subsystem_len] [chars = "a-zA-Z0-9_.+$/-"];
+	// 0, or 2: the cause and then the origin. One alone is refused, as a
+	// classic line with half a cause is.
+	u8                     cause_count   [max = 2];
+	flog_entry_name_record causes[cause_count];
+	u16                    msg_id[has_msg_id];
+	flog_entry_arguments_record arguments[has_arguments];
+	flog_entry_source_record source[has_source];
+	flog_entry_build_record build[has_build];
+	u16                    text_len      [max = 4096];
+	u8                     text[text_len];
+}
+
+// HALF A CAUSE IS NONE: a cause without its origin is refused, as a classic
+// line with half a cause is.
+when flog_entry_record.cause_count == 1
+	refuse half_a_cause
+	"a cause without its origin";

@@ -14,3 +14,4 @@ libflogpp.a
 cpp/*.o
 cpp/test_cpp
 cpp/qt/test_qt
+record-check/

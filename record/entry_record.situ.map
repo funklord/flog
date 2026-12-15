@@ -1,0 +1,90 @@
+# situ capability map v1
+# schema: entry_record.situ
+# core:   offset size align repr atomic
+#
+# Core axes are always shown. Any other axis appears only where it has
+# been weakened below its strongest value.
+#
+# Offsets are byte values, or byte:bit where a field does not start on
+# a byte boundary. Sizes are bytes unless suffixed with `bit`.
+#
+# A struct's size is a bare number where it is fixed, `min..max` where
+# it is bounded, and `min..` where nothing bounds it.
+
+struct flog_entry_arguments_record size=2..1026 mutate=Shifting repr=ValueConverted
+  flog_entry_arguments_record.arguments_len offset=AbsoluteStatic(0x00) size=Fixed(2) align=Aligned(8) repr=ValueConverted atomic=AtomicWord
+  flog_entry_arguments_record.arguments  offset=AbsoluteStatic(0x02) size=Bounded(0, 1024) align=Aligned(2) repr=MemoryIdentical atomic=AtomicWord mutate=Shifting
+
+struct flog_entry_build_record size=2..65 mutate=Shifting
+  flog_entry_build_record.build_len      offset=AbsoluteStatic(0x00) size=Fixed(1) align=Aligned(8) repr=MemoryIdentical atomic=AtomicWord
+  flog_entry_build_record.build          offset=AbsoluteStatic(0x01) size=Bounded(1, 64) align=Aligned(1) repr=MemoryIdentical atomic=AtomicWord mutate=Shifting
+
+struct flog_entry_name_record size=40..166 mutate=Shifting address=Unstable repr=ValueConverted atomic=NonAtomic
+  flog_entry_name_record.machine         offset=AbsoluteStatic(0x00) size=Fixed(16) align=Aligned(8) repr=MemoryIdentical atomic=NonAtomic
+  flog_entry_name_record.user_len        offset=AbsoluteStatic(0x10) size=Fixed(1) align=Aligned(8) repr=MemoryIdentical atomic=AtomicWord
+  flog_entry_name_record.user            offset=AbsoluteStatic(0x11) size=Bounded(1, 64) align=Aligned(1) repr=MemoryIdentical atomic=AtomicWord mutate=Shifting
+  flog_entry_name_record.program_len     offset=Dynamic size=Fixed(1) align=Unaligned repr=MemoryIdentical atomic=AtomicWord address=Unstable
+  flog_entry_name_record.program         offset=Dynamic size=Bounded(1, 64) align=Unaligned repr=MemoryIdentical atomic=AtomicWord mutate=Shifting address=Unstable
+  flog_entry_name_record.pid             offset=Dynamic size=Fixed(4) align=Unaligned repr=ValueConverted atomic=NonAtomic address=Unstable
+  flog_entry_name_record.start_ms        offset=Dynamic size=Fixed(8) align=Unaligned repr=ValueConverted atomic=NonAtomic address=Unstable
+  flog_entry_name_record.position        offset=Dynamic size=Fixed(8) align=Unaligned repr=ValueConverted atomic=NonAtomic address=Unstable
+
+struct flog_entry_record size=56..6286 access=Sequential mutate=Shifting address=Unstable repr=ValueConverted atomic=NonAtomic
+  flog_entry_record.version              offset=AbsoluteStatic(0x00) size=Fixed(1) align=Aligned(8) repr=MemoryIdentical atomic=AtomicWord
+  flog_entry_record.has_msg_id           offset=AbsoluteStatic(0x01) size=Fixed(1bit) align=Unaligned repr=ValueConverted atomic=NonAtomic
+  flog_entry_record.has_arguments        offset=AbsoluteStatic(0x01:1) size=Fixed(1bit) align=Unaligned repr=ValueConverted atomic=NonAtomic
+  flog_entry_record.has_source           offset=AbsoluteStatic(0x01:2) size=Fixed(1bit) align=Unaligned repr=ValueConverted atomic=NonAtomic
+  flog_entry_record.has_build            offset=AbsoluteStatic(0x01:3) size=Fixed(1bit) align=Unaligned repr=ValueConverted atomic=NonAtomic
+  flog_entry_record.time_since_boot      offset=AbsoluteStatic(0x01:4) size=Fixed(1bit) align=Unaligned repr=ValueConverted atomic=NonAtomic
+  flog_entry_record.text_cut             offset=AbsoluteStatic(0x01:5) size=Fixed(1bit) align=Unaligned repr=ValueConverted atomic=NonAtomic
+  flog_entry_record.reserved_flags       offset=AbsoluteStatic(0x01:6) size=Fixed(2bit) align=Unaligned repr=ValueConverted atomic=NonAtomic
+  flog_entry_record.level                offset=AbsoluteStatic(0x02) size=Fixed(1) align=Aligned(2) repr=MemoryIdentical atomic=AtomicWord
+  flog_entry_record.time_us              offset=AbsoluteStatic(0x03) size=Fixed(8) align=Aligned(1) repr=ValueConverted atomic=NonAtomic
+  flog_entry_record.boot_count           offset=AbsoluteStatic(0x0B) size=Bounded(0, 4) align=Aligned(1) repr=ValueConverted atomic=NonAtomic mutate=Shifting
+  flog_entry_record.name                 offset=Dynamic size=Bounded(40, 166) align=Unaligned repr=ValueConverted atomic=NonAtomic mutate=Shifting address=Unstable
+  flog_entry_record.name.machine         offset=FrameStatic(0x00) size=Fixed(16) align=Aligned(8) repr=MemoryIdentical atomic=NonAtomic address=FrameStable
+  flog_entry_record.name.user_len        offset=FrameStatic(0x10) size=Fixed(1) align=Aligned(8) repr=MemoryIdentical atomic=AtomicWord address=FrameStable
+  flog_entry_record.name.user            offset=FrameStatic(0x11) size=Bounded(1, 64) align=Aligned(1) repr=MemoryIdentical atomic=AtomicWord mutate=Shifting address=FrameStable
+  flog_entry_record.name.program_len     offset=Dynamic size=Fixed(1) align=Unaligned repr=MemoryIdentical atomic=AtomicWord address=Unstable
+  flog_entry_record.name.program         offset=Dynamic size=Bounded(1, 64) align=Unaligned repr=MemoryIdentical atomic=AtomicWord mutate=Shifting address=Unstable
+  flog_entry_record.name.pid             offset=Dynamic size=Fixed(4) align=Unaligned repr=ValueConverted atomic=NonAtomic address=Unstable
+  flog_entry_record.name.start_ms        offset=Dynamic size=Fixed(8) align=Unaligned repr=ValueConverted atomic=NonAtomic address=Unstable
+  flog_entry_record.name.position        offset=Dynamic size=Fixed(8) align=Unaligned repr=ValueConverted atomic=NonAtomic address=Unstable
+  flog_entry_record.subsystem_len        offset=Dynamic size=Fixed(1) align=Unaligned repr=MemoryIdentical atomic=AtomicWord address=Unstable
+  flog_entry_record.subsystem            offset=Dynamic size=Bounded(1, 64) align=Unaligned repr=MemoryIdentical atomic=AtomicWord mutate=Shifting address=Unstable
+  flog_entry_record.cause_count          offset=Dynamic size=Fixed(1) align=Unaligned repr=MemoryIdentical atomic=AtomicWord address=Unstable
+  flog_entry_record.causes               offset=Dynamic size=Bounded(0, 332) align=Unaligned repr=MemoryIdentical atomic=NonAtomic access=Sequential mutate=Shifting address=Unstable
+  flog_entry_record.causes[]             offset=FrameStatic(0x00) size=Bounded(40, 166) align=Aligned(8) repr=ValueConverted atomic=NonAtomic access=Sequential mutate=Shifting address=Unstable
+  flog_entry_record.causes[].machine     offset=FrameStatic(0x00) size=Fixed(16) align=Aligned(8) repr=MemoryIdentical atomic=NonAtomic address=FrameStable
+  flog_entry_record.causes[].user_len    offset=FrameStatic(0x10) size=Fixed(1) align=Aligned(8) repr=MemoryIdentical atomic=AtomicWord address=FrameStable
+  flog_entry_record.causes[].user        offset=FrameStatic(0x11) size=Bounded(1, 64) align=Aligned(1) repr=MemoryIdentical atomic=AtomicWord mutate=Shifting address=FrameStable
+  flog_entry_record.causes[].program_len offset=Dynamic size=Fixed(1) align=Unaligned repr=MemoryIdentical atomic=AtomicWord address=Unstable
+  flog_entry_record.causes[].program     offset=Dynamic size=Bounded(1, 64) align=Unaligned repr=MemoryIdentical atomic=AtomicWord mutate=Shifting address=Unstable
+  flog_entry_record.causes[].pid         offset=Dynamic size=Fixed(4) align=Unaligned repr=ValueConverted atomic=NonAtomic address=Unstable
+  flog_entry_record.causes[].start_ms    offset=Dynamic size=Fixed(8) align=Unaligned repr=ValueConverted atomic=NonAtomic address=Unstable
+  flog_entry_record.causes[].position    offset=Dynamic size=Fixed(8) align=Unaligned repr=ValueConverted atomic=NonAtomic address=Unstable
+  flog_entry_record.msg_id               offset=Dynamic size=Bounded(0, 2) align=Unaligned repr=ValueConverted atomic=NonAtomic mutate=Shifting address=Unstable
+  flog_entry_record.arguments            offset=Dynamic size=Bounded(0, 1026) align=Unaligned repr=MemoryIdentical atomic=NonAtomic access=Sequential mutate=Shifting address=Unstable
+  flog_entry_record.arguments[]          offset=FrameStatic(0x00) size=Bounded(2, 1026) align=Aligned(8) repr=ValueConverted atomic=NonAtomic access=Sequential mutate=Shifting address=FrameStable
+  flog_entry_record.arguments[].arguments_len offset=FrameStatic(0x00) size=Fixed(2) align=Aligned(8) repr=ValueConverted atomic=AtomicWord address=FrameStable
+  flog_entry_record.arguments[].arguments offset=FrameStatic(0x02) size=Bounded(0, 1024) align=Aligned(2) repr=MemoryIdentical atomic=AtomicWord mutate=Shifting address=FrameStable
+  flog_entry_record.source               offset=Dynamic size=Bounded(0, 516) align=Unaligned repr=MemoryIdentical atomic=NonAtomic access=Sequential mutate=Shifting address=Unstable
+  flog_entry_record.source[]             offset=FrameStatic(0x00) size=Bounded(6, 516) align=Aligned(8) repr=ValueConverted atomic=NonAtomic access=Sequential mutate=Shifting address=Unstable
+  flog_entry_record.source[].file_len    offset=FrameStatic(0x00) size=Fixed(1) align=Aligned(8) repr=MemoryIdentical atomic=AtomicWord address=FrameStable
+  flog_entry_record.source[].file        offset=FrameStatic(0x01) size=Bounded(0, 255) align=Aligned(1) repr=MemoryIdentical atomic=AtomicWord mutate=Shifting address=FrameStable
+  flog_entry_record.source[].line        offset=Dynamic size=Fixed(4) align=Unaligned repr=ValueConverted atomic=NonAtomic address=Unstable
+  flog_entry_record.source[].function_len offset=Dynamic size=Fixed(1) align=Unaligned repr=MemoryIdentical atomic=AtomicWord address=Unstable
+  flog_entry_record.source[].function    offset=Dynamic size=Bounded(0, 255) align=Unaligned repr=MemoryIdentical atomic=AtomicWord mutate=Shifting address=Unstable
+  flog_entry_record.build                offset=Dynamic size=Bounded(0, 65) align=Unaligned repr=MemoryIdentical atomic=NonAtomic access=Sequential mutate=Shifting address=Unstable
+  flog_entry_record.build[]              offset=FrameStatic(0x00) size=Bounded(2, 65) align=Aligned(8) repr=MemoryIdentical atomic=NonAtomic access=Sequential mutate=Shifting address=FrameStable
+  flog_entry_record.build[].build_len    offset=FrameStatic(0x00) size=Fixed(1) align=Aligned(8) repr=MemoryIdentical atomic=AtomicWord address=FrameStable
+  flog_entry_record.build[].build        offset=FrameStatic(0x01) size=Bounded(1, 64) align=Aligned(1) repr=MemoryIdentical atomic=AtomicWord mutate=Shifting address=FrameStable
+  flog_entry_record.text_len             offset=Dynamic size=Fixed(2) align=Unaligned repr=ValueConverted atomic=NonAtomic address=Unstable
+  flog_entry_record.text                 offset=Dynamic size=Bounded(0, 4096) align=Unaligned repr=MemoryIdentical atomic=AtomicWord mutate=Shifting address=Unstable
+
+struct flog_entry_source_record size=6..516 mutate=Shifting address=Unstable repr=ValueConverted atomic=NonAtomic
+  flog_entry_source_record.file_len      offset=AbsoluteStatic(0x00) size=Fixed(1) align=Aligned(8) repr=MemoryIdentical atomic=AtomicWord
+  flog_entry_source_record.file          offset=AbsoluteStatic(0x01) size=Bounded(0, 255) align=Aligned(1) repr=MemoryIdentical atomic=AtomicWord mutate=Shifting
+  flog_entry_source_record.line          offset=Dynamic size=Fixed(4) align=Unaligned repr=ValueConverted atomic=NonAtomic address=Unstable
+  flog_entry_source_record.function_len  offset=Dynamic size=Fixed(1) align=Unaligned repr=MemoryIdentical atomic=AtomicWord address=Unstable
+  flog_entry_source_record.function      offset=Dynamic size=Bounded(0, 255) align=Unaligned repr=MemoryIdentical atomic=AtomicWord mutate=Shifting address=Unstable

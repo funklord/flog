@@ -1,0 +1,73 @@
+# situ wire signature v4
+# schema: entry_record.situ
+#
+# What the bytes mean, and nothing about what they cost. Committed and
+# checked so that a change here is a change somebody reviews.
+#
+# One line per member: where it starts, how wide it is, and every
+# constraint a sender has to satisfy or a receiver may rely on.
+# Positions are byte offsets, or byte:bit off a boundary; `~` marks one
+# the data decides rather than the schema.
+#
+# A construct whose contract is a list rather than an extent -- a
+# variant's arms, a tlv region's grammar, an indexed region's offset
+# table, the bytes a tag covers -- states it on `name what: value`
+# lines below the members, one line per entry so that a diff names the
+# entry that moved.
+
+bit_order msb_first
+endian big
+target buffer
+
+enum flog_entry_level : u8 unknown=error
+  critical=1 error=2 warning=3 note=4 info=5 verbose=6 debug=7 trace=8
+
+struct flog_entry_arguments_record size=2..1026
+  @0x0000   2         u16        arguments_len  big max=1024
+  @0x0002   0..1024   u8         arguments  sized-by=arguments_len
+
+struct flog_entry_build_record size=2..65
+  @0x0000   1         u8         build_len  min=1 max=64
+  @0x0001   1..64     u8         build  sized-by=build_len
+
+struct flog_entry_name_record size=40..166
+  @0x0000   16        u8         machine  big
+  @0x0010   1         u8         user_len  min=1 max=64
+  @0x0011   1..64     u8         user  sized-by=user_len chars="$+\x2D.0-9A-Z_a-z"
+  ~         1         u8         program_len  min=1 max=64
+  ~         1..64     u8         program  sized-by=program_len chars="$+\x2D.0-9A-Z_a-z"
+  ~         4         u32        pid  big
+  ~         8         u64        start_ms  big
+  ~         8         u64        position  big
+
+struct flog_entry_record size=56..6286
+  @0x0000   1         u8         version  must_eq=2
+  @0x0001   1bit      u1         has_msg_id  msb_first
+  @0x0001:1 1bit      u1         has_arguments  msb_first
+  @0x0001:2 1bit      u1         has_source  msb_first
+  @0x0001:3 1bit      u1         has_build  msb_first
+  @0x0001:4 1bit      u1         time_since_boot  msb_first
+  @0x0001:5 1bit      u1         text_cut  msb_first
+  @0x0001:6 2bit      u2         reserved_flags  msb_first must_eq=0
+  @0x0002   1         flog_entry_level level
+  @0x0003   8         u64        time_us  big
+  @0x000b   0..4      u32        boot_count  sized-by=time_since_boot
+  ~         40..166   flog_entry_name_record name  big
+  ~         1         u8         subsystem_len  min=1 max=64
+  ~         1..64     u8         subsystem  sized-by=subsystem_len chars="$+\x2D-9A-Z_a-z"
+  ~         1         u8         cause_count  max=2
+  ~         0..332    flog_entry_name_record causes  sized-by=cause_count
+  ~         0..2      u16        msg_id  sized-by=has_msg_id
+  ~         0..1026   flog_entry_arguments_record arguments  sized-by=has_arguments
+  ~         0..516    flog_entry_source_record source  sized-by=has_source
+  ~         0..65     flog_entry_build_record build  sized-by=has_build
+  ~         2         u16        text_len  big max=4096
+  ~         0..4096   u8         text  sized-by=text_len
+  flog_entry_record refuses: half_a_cause when flog_entry_record.cause_count == 1
+
+struct flog_entry_source_record size=6..516
+  @0x0000   1         u8         file_len  max=255
+  @0x0001   0..255    u8         file  sized-by=file_len
+  ~         4         u32        line  big
+  ~         1         u8         function_len  max=255
+  ~         0..255    u8         function  sized-by=function_len

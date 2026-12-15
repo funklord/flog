@@ -136,39 +136,35 @@ reconnecting or reshuffling a chain is connecting and disconnecting.
   level, time, the entry's name (machine, user, program, pid, start,
   position), subsystem, causes (none, or cause and origin), text -- with
   the holder's instruction to check what it leaves out. Checked the same
-  day against what flog carries and what was decided for it; **left
-  out, proposed as additions** (none yet the holder's):
-  1. **The message ID.** `flog_msg_t` has `msg_id`, embedded targets
-     prefer IDs (holder), and an ID and a string travel together
-     (holder). The record has neither an ID nor, for the ID-only tier,
-     the raw arguments; sec 428 names "a template id and raw arguments"
-     as a later version.
-  2. **Source location** -- file, line, function -- which flog in C,
-     C++, Qt and Python all carry and which is lost at the first hop that
-     writes the record.
-  3. **A time kind.** The record's time is microseconds UTC only; a chip
-     with no clock has time since boot and a boot counter, and the first
-     hop may stamp arrival.
-  4. **The build's identity** -- a version or content hash -- without
-     which an ID cannot be decoded against the right catalogue (tolk).
-     `program` is a name, not a build.
-  5. **Which optional fields are present**: the record has a version
-     byte and no flags, and an optional field must cost a bit when off,
-     not bytes (holder: an unused field is not free).
-  6. **That the text was cut.** A queue cuts text to its slot, and the
-     record cannot say so; a reader takes a cut sentence for the whole.
-  7. Perhaps **the thread**: a pid, but nothing to tell two threads'
-     interleaved entries apart. A candidate, not yet a need.
+  day against what flog carries and what was decided for it, and **the
+  additions settled by the holder the same day, with the schema moved
+  here**: `record/entry_record.situ` is version 2 of fuzznet's record,
+  every version-1 field in its order and encoding, and six fields more,
+  each behind a bit of a new `flags` byte, so one that is off costs the
+  bit and nothing else:
+  1. **the message ID** (`u16`), the ID and the text both possible;
+  2. **an ID-only entry's arguments**, raw bytes a catalogue decodes --
+     tolk's, for the entry's program and build;
+  3. **the source location**: file, line, function;
+  4. **the build's identity**, what an ID is decoded against;
+  5. **time since boot**, with a boot counter, for a part with no clock;
+  6. **a mark that the text was cut**.
+
+  The thread was a candidate only, and is not added. A version-1 entry
+  converts by setting the version to 2 and inserting a flags byte of
+  zero: `record/entry_record.vectors` holds fuzznet's two version-1
+  vectors converted so, and one more per new field, and `make
+  check-record` decodes them through situ's generated code and checks
+  the committed byte contract, `entry_record.situ.wire`. A vector with a
+  reserved flag bit set is refused. fuzznet keeps version 1 until it
+  takes this one; it was told.
 
   Not missing but to be fixed in the standard: the record's level is a
   number 1 to 8, flog's a bit 0x01 to 0x80 (bit = 1 << (number - 1));
   its text is at most 4096 bytes, flog's `FLOG_CONFIG_TEXT_MAX` 512; its
   subsystem at most 64 characters, which flog's prefixing outgrows up a
   chain; its `user` and `program` take ASCII only, and a chip's stand-ins
-  are still open. Where the schema lives -- fuzznet's tree, or flog's
-  now that flog is the standard's other user -- is open too, and the
-  layering argues for flog's: the smaller library should not depend on
-  the larger.
+  are still open.
 - **The stream is a chain of logs, each appending to the same stream as
   it passes through**; it carries many origins and is split, rerouted,
   merged and reordered. **So every entry describes itself**: its origin

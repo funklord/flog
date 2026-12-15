@@ -1,0 +1,17 @@
+# Golden vectors for record/entry_record.situ, version 2.
+#
+# The first two are fuzznet's version-1 vectors (log/entry_record.vectors),
+# an info entry from funk's fuzznetd on notes/sync saying "hi", with and
+# without a cause, converted by setting the version to 2 and inserting a
+# flags byte of zero -- which is the whole of what converting a version-1
+# entry takes. The rest add one of version 2's fields each to the plain
+# one: a message ID (41), an ID with two argument bytes, the source
+# location and the build, time since boot (boot 7), and the cut mark.
+
+flog_entry_record v1_plain_as_v2 02 00 05 00 06 0A 24 18 1E 40 00 11 11 11 11 11 11 11 11 11 11 11 11 11 11 11 11 04 66 75 6E 6B 08 66 75 7A 7A 6E 65 74 64 00 00 00 2A 00 00 01 8B CF E5 68 00 00 00 00 00 00 00 00 07 0A 6E 6F 74 65 73 2F 73 79 6E 63 00 00 02 68 69
+flog_entry_record v1_caused_as_v2 02 00 05 00 06 0A 24 18 1E 40 00 11 11 11 11 11 11 11 11 11 11 11 11 11 11 11 11 04 66 75 6E 6B 08 66 75 7A 7A 6E 65 74 64 00 00 00 2A 00 00 01 8B CF E5 68 00 00 00 00 00 00 00 00 07 0A 6E 6F 74 65 73 2F 73 79 6E 63 02 22 22 22 22 22 22 22 22 22 22 22 22 22 22 22 22 04 66 75 6E 6B 03 66 7A 70 00 00 00 09 00 00 01 8B CF E5 64 18 00 00 00 00 00 00 00 03 33 33 33 33 33 33 33 33 33 33 33 33 33 33 33 33 04 72 6F 6F 74 07 6E 65 74 63 66 67 64 00 00 00 01 00 00 01 8B CF E5 40 F0 00 00 00 00 00 00 00 01 00 02 68 69
+flog_entry_record with_msg_id 02 80 05 00 06 0A 24 18 1E 40 00 11 11 11 11 11 11 11 11 11 11 11 11 11 11 11 11 04 66 75 6E 6B 08 66 75 7A 7A 6E 65 74 64 00 00 00 2A 00 00 01 8B CF E5 68 00 00 00 00 00 00 00 00 07 0A 6E 6F 74 65 73 2F 73 79 6E 63 00 00 29 00 02 68 69
+flog_entry_record id_with_arguments 02 C0 05 00 06 0A 24 18 1E 40 00 11 11 11 11 11 11 11 11 11 11 11 11 11 11 11 11 04 66 75 6E 6B 08 66 75 7A 7A 6E 65 74 64 00 00 00 2A 00 00 01 8B CF E5 68 00 00 00 00 00 00 00 00 07 0A 6E 6F 74 65 73 2F 73 79 6E 63 00 00 29 00 02 09 08 00 02 68 69
+flog_entry_record with_source_and_build 02 30 05 00 06 0A 24 18 1E 40 00 11 11 11 11 11 11 11 11 11 11 11 11 11 11 11 11 04 66 75 6E 6B 08 66 75 7A 7A 6E 65 74 64 00 00 00 2A 00 00 01 8B CF E5 68 00 00 00 00 00 00 00 00 07 0A 6E 6F 74 65 73 2F 73 79 6E 63 00 05 61 70 70 2E 63 00 00 00 2A 04 6D 61 69 6E 08 31 2E 30 32 2D 30 30 31 00 02 68 69
+flog_entry_record since_boot 02 08 05 00 06 0A 24 18 1E 40 00 00 00 00 07 11 11 11 11 11 11 11 11 11 11 11 11 11 11 11 11 04 66 75 6E 6B 08 66 75 7A 7A 6E 65 74 64 00 00 00 2A 00 00 01 8B CF E5 68 00 00 00 00 00 00 00 00 07 0A 6E 6F 74 65 73 2F 73 79 6E 63 00 00 02 68 69
+flog_entry_record text_cut 02 04 05 00 06 0A 24 18 1E 40 00 11 11 11 11 11 11 11 11 11 11 11 11 11 11 11 11 04 66 75 6E 6B 08 66 75 7A 7A 6E 65 74 64 00 00 00 2A 00 00 01 8B CF E5 68 00 00 00 00 00 00 00 00 07 0A 6E 6F 74 65 73 2F 73 79 6E 63 00 00 02 68 69

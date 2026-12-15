@@ -34,7 +34,7 @@ HEADERQT = cpp/qt/flog_qt.hpp
 SRCQT = cpp/qt/flog_qt.cpp
 
 ##Rules
-.PHONY : all lib clean distclean valgrind_test check check-avr check-qt check-py check-pil style style-tool style-source style-docs hooks
+.PHONY : all lib clean distclean valgrind_test check check-avr check-qt check-py check-pil check-record style style-tool style-source style-docs hooks
 
 all: lib libpp
 
@@ -80,6 +80,27 @@ cpp/test_cpp: $(LIB) $(HEADER) $(HEADERPP) $(SRCPP) cpp/test_cpp.cpp
 cpp/qt/test_qt: $(LIB) $(HEADER) $(HEADERPP) $(HEADERQT) $(SRCPP) $(SRCQT) cpp/qt/test_qt.cpp
 	$(CXX) $(CXXFLAGS) -fPIC $(SANITIZE) $(QT_CFLAGS) -I. $(SRCPP) $(SRCQT) cpp/qt/test_qt.cpp $(LIB) $(QT_LIBS) -o $@
 
+#! The standard record (record/entry_record.situ): its committed byte
+#! contract must be current, and its golden vectors -- fuzznet's version 1
+#! converted, and one per field version 2 adds -- must decode through the
+#! code situ generates. Skipped where situc is not installed; generated
+#! files go to record-check/, overwritten on each run.
+SITUC     ?= situc
+SITU_RT    = $(shell $(SITUC) --print-std-dir 2>/dev/null)/runtime/c
+check-record:
+	@if ! command -v $(SITUC) >/dev/null 2>&1; then \
+		echo "check-record: $(SITUC) not installed, the record's checks skipped"; exit 0; \
+	fi; \
+	set -e; \
+	cd record && $(SITUC) wire --check entry_record.situ && cd ..; \
+	mkdir -p record-check; \
+	$(SITUC) build --target c --prefix flog_entry_record --out record-check record/entry_record.situ >/dev/null; \
+	$(SITUC) gen-tests --target c --prefix flog_entry_record --out record-check \
+		record/entry_record.situ record/entry_record.vectors >/dev/null; \
+	$(CC) -std=c99 -W -Wall -Irecord-check -I$(SITU_RT) record-check/entry_record_vectors.c \
+		record-check/entry_record.c $(SITU_RT)/situ.c -o record-check/vectors; \
+	./record-check/vectors | tail -1
+
 #! flog for PicoLisp, from pil/, skipped where pil is not installed.
 check-pil:
 	@if command -v pil >/dev/null 2>&1; then timeout 60 pil pil/flog_test.l; \
@@ -116,7 +137,7 @@ test_compiled_out_info: test_compiled_out_info.o $(LIB)
 
 #! Runs the assertions. `test` is the demonstration program and prints for a
 #! person to read; this returns non-zero when something is wrong.
-check: test_pool test_queue test_from_cpp cpp/test_cpp test_compiled_out_none test_compiled_out_info check-avr check-qt check-py check-pil
+check: test_pool test_queue test_from_cpp cpp/test_cpp test_compiled_out_none test_compiled_out_info check-avr check-qt check-py check-pil check-record
 	./test_pool
 	./test_from_cpp
 	./cpp/test_cpp
