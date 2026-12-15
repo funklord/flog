@@ -285,8 +285,20 @@ stdio. hal9001 has not been told anything.
    changing only in its own thread. `cpp/qt/test_qt` runs headless under
    the sanitizers, and watches stderr for the doubled line, which nothing
    else would see. Levels: Qt's critical is flog's error (programs use
-   it for failures they survive), fatal is critical. Then Python and
-   PicoLisp.
+   it for failures they survive), fatal is critical.
+   **Python: done 2026-12-15** (`py/flog/`): the same model, the calls
+   mirroring C's macros (`flog.printf(log, "net", flog.WARNING, 0, ...)`),
+   type names snake_case as the code style asks (`flog.log`,
+   `flog.connection`, a context manager). A log holds its connections and
+   they their receivers, so nothing can dangle. `py/flog/stdlib_logging.py`
+   bridges to Python's logging both ways, with the guards the Qt bridge
+   has, trace as a level 5 below DEBUG. **Compiling out has no Python
+   equivalent**: there is no build step. A module-level mask, `compiled`,
+   is tested first and `disable()` empties it -- a call outside it costs
+   about 170 to 310 ns against 3 to 5 microseconds delivered, measured by
+   the suite (load varies it), and it formats nothing -- and an entry under
+   `if __debug__:` is gone from the bytecode with `python -O`, for the
+   loops profiling points at. Then PicoLisp.
 
 ## Open
 

@@ -34,7 +34,7 @@ HEADERQT = cpp/qt/flog_qt.hpp
 SRCQT = cpp/qt/flog_qt.cpp
 
 ##Rules
-.PHONY : all lib clean distclean valgrind_test check check-avr check-qt style style-tool style-source style-docs hooks
+.PHONY : all lib clean distclean valgrind_test check check-avr check-qt check-py style style-tool style-source style-docs hooks
 
 all: lib libpp
 
@@ -80,6 +80,10 @@ cpp/test_cpp: $(LIB) $(HEADER) $(HEADERPP) $(SRCPP) cpp/test_cpp.cpp
 cpp/qt/test_qt: $(LIB) $(HEADER) $(HEADERPP) $(HEADERQT) $(SRCPP) $(SRCQT) cpp/qt/test_qt.cpp
 	$(CXX) $(CXXFLAGS) -fPIC $(SANITIZE) $(QT_CFLAGS) -I. $(SRCPP) $(SRCQT) cpp/qt/test_qt.cpp $(LIB) $(QT_LIBS) -o $@
 
+#! flog for Python, from py/, with the bridge to the logging module.
+check-py:
+	cd py && python3 -m unittest -q test_flog
+
 ifeq ($(QT_LIBS),)
 check-qt:
 	@echo "check-qt: Qt 6 not found by pkg-config, flog for Qt skipped"
@@ -107,7 +111,7 @@ test_compiled_out_info: test_compiled_out_info.o $(LIB)
 
 #! Runs the assertions. `test` is the demonstration program and prints for a
 #! person to read; this returns non-zero when something is wrong.
-check: test_pool test_queue test_from_cpp cpp/test_cpp test_compiled_out_none test_compiled_out_info check-avr check-qt
+check: test_pool test_queue test_from_cpp cpp/test_cpp test_compiled_out_none test_compiled_out_info check-avr check-qt check-py
 	./test_pool
 	./test_from_cpp
 	./cpp/test_cpp
