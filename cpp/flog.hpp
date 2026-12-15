@@ -61,14 +61,15 @@ public:
 
 	//! Deliver an entry: filter, prefix, output, pass on. What the macros
 	//! call, and what a bridge or an extension calls with an entry built
-	//! elsewhere.
-	void emit(const flog_msg_t &entry) noexcept;
+	//! elsewhere. Not called emit: Qt defines `emit` as an empty macro, so
+	//! in a Qt program log.emit(entry) would read as log.(entry).
+	void deliver(const flog_msg_t &entry) noexcept;
 	//! Whether an entry of this type would reach anything from here.
 	bool used(flog_msg_type_t type) const noexcept;
 
 private:
 	friend class connection;
-	void emit_at(const flog_msg_t &entry, int depth) noexcept;
+	void deliver_at(const flog_msg_t &entry, int depth) noexcept;
 	bool used_at(flog_msg_type_t type, int depth) const noexcept;
 
 	char name_[FLOG_CONFIG_NAME_MAX];

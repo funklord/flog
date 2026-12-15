@@ -269,8 +269,24 @@ stdio. hal9001 has not been told anything.
    for it. Freestanding: avr-g++ builds it for an ATmega328P in 1163 bytes
    with no C++ runtime and no heap (`check-avr`). The bridges
    (`cpp/bridge.hpp`) carry an entry from a C library's log into a C++
-   one and back. **Qt integration** (holder: full) is next, under
-   `cpp/qt/`. Then Python and PicoLisp.
+   one and back. The method that delivers an entry is `deliver`, not
+   `emit`: Qt defines `emit` as an empty macro, so in a Qt program
+   `log.emit(e)` reads as `log.(e)`.
+   **Qt: done 2026-12-15** (`cpp/qt/flog_qt.hpp`; holder: full
+   integration), without moc. Qt's messages become entries
+   (`capture_messages`: category `qt.qpa.xcb` the subsystem `qt/qpa/xcb`,
+   Qt's file, line and function the entry's); entries become Qt messages
+   (`to_qt`, a category per subsystem, so `QT_LOGGING_RULES` governs
+   them; trace under `trace.`, off unless a rule names it); both at once
+   without a loop or a doubled line -- Qt prints a message logged inside a
+   handler with its default output, so a message that came from Qt is not
+   handed back; `QString` text in the macros for C and C++ logs; and
+   `entry_model`, a bounded `QAbstractTableModel` any thread appends to,
+   changing only in its own thread. `cpp/qt/test_qt` runs headless under
+   the sanitizers, and watches stderr for the doubled line, which nothing
+   else would see. Levels: Qt's critical is flog's error (programs use
+   it for failures they survive), fatal is critical. Then Python and
+   PicoLisp.
 
 ## Open
 

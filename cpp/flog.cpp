@@ -46,13 +46,13 @@ void log::set_output(output_function output, void *data) noexcept
 }
 
 
-void log::emit(const flog_msg_t &entry) noexcept
+void log::deliver(const flog_msg_t &entry) noexcept
 {
-	emit_at(entry, 0);
+	deliver_at(entry, 0);
 }
 
 
-void log::emit_at(const flog_msg_t &entry, int depth) noexcept
+void log::deliver_at(const flog_msg_t &entry, int depth) noexcept
 {
 	if(!(entry.type & accept_))
 		return;
@@ -73,7 +73,7 @@ void log::emit_at(const flog_msg_t &entry, int depth) noexcept
 	if(may_recurse(depth))
 		for(connection *c = first_out_; c; c = c->next_out_)
 			if(out.type & c->accept_)
-				c->receiver_->emit_at(out, depth + 1);
+				c->receiver_->deliver_at(out, depth + 1);
 }
 
 
@@ -146,12 +146,12 @@ void connection::disconnect() noexcept
 
 
 //! Build an entry as the C library does, and emit it.
-static void fill_and_emit(flog::log *p, flog_msg_t &msg)
+static void fill_and_deliver(flog::log *p, flog_msg_t &msg)
 {
 #ifdef FLOG_CONFIG_TIMESTAMP
 	gettimeofday(&msg.timestamp, nullptr);
 #endif
-	p->emit(msg);
+	p->deliver(msg);
 }
 
 
@@ -176,7 +176,7 @@ int _flog_print(flog::log *p, const char *subsystem, flog_msg_type_t type,
 	msg.type = type;
 	msg.msg_id = msg_id;
 	msg.text = text;
-	fill_and_emit(p, msg);
+	fill_and_deliver(p, msg);
 	return(0);
 }
 
@@ -208,6 +208,6 @@ int _flog_printf(flog::log *p, const char *subsystem, flog_msg_type_t type,
 	msg.type = type;
 	msg.msg_id = msg_id;
 	msg.text = text;
-	fill_and_emit(p, msg);
+	fill_and_deliver(p, msg);
 	return(0);
 }

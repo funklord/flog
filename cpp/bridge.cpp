@@ -9,7 +9,7 @@ namespace flog {
 
 static int forward_to_cpp(flog_t *p, const flog_msg_t *entry)
 {
-	static_cast<log *>(p->output_func_data)->emit(*entry);
+	static_cast<log *>(p->output_func_data)->deliver(*entry);
 	return(0);
 }
 

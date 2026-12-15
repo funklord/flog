@@ -13,3 +13,4 @@ test_from_cpp
 libflogpp.a
 cpp/*.o
 cpp/test_cpp
+cpp/qt/test_qt

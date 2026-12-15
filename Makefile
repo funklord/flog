@@ -26,9 +26,15 @@ OBJ = $(SRC:.c=.o)
 HEADERPP = cpp/flog.hpp cpp/bridge.hpp
 SRCPP = cpp/flog.cpp cpp/bridge.cpp
 OBJPP = $(SRCPP:.cpp=.o)
+#! flog for Qt (cpp/qt/flog_qt.hpp), built where pkg-config finds Qt 6
+#! and skipped, saying so, where it does not.
+QT_CFLAGS := $(shell pkg-config --cflags Qt6Core 2>/dev/null)
+QT_LIBS   := $(shell pkg-config --libs Qt6Core 2>/dev/null)
+HEADERQT = cpp/qt/flog_qt.hpp
+SRCQT = cpp/qt/flog_qt.cpp
 
 ##Rules
-.PHONY : all lib clean distclean valgrind_test check check-avr style style-tool style-source style-docs hooks
+.PHONY : all lib clean distclean valgrind_test check check-avr check-qt style style-tool style-source style-docs hooks
 
 all: lib libpp
 
@@ -70,6 +76,18 @@ SANITIZE = -fsanitize=address,undefined -fno-omit-frame-pointer -g
 cpp/test_cpp: $(LIB) $(HEADER) $(HEADERPP) $(SRCPP) cpp/test_cpp.cpp
 	$(CXX) $(CXXFLAGS) $(SANITIZE) -I. $(SRCPP) cpp/test_cpp.cpp $(LIB) -o $@
 
+#! flog for Qt, under the same sanitizers, headless on a QCoreApplication.
+cpp/qt/test_qt: $(LIB) $(HEADER) $(HEADERPP) $(HEADERQT) $(SRCPP) $(SRCQT) cpp/qt/test_qt.cpp
+	$(CXX) $(CXXFLAGS) -fPIC $(SANITIZE) $(QT_CFLAGS) -I. $(SRCPP) $(SRCQT) cpp/qt/test_qt.cpp $(LIB) $(QT_LIBS) -o $@
+
+ifeq ($(QT_LIBS),)
+check-qt:
+	@echo "check-qt: Qt 6 not found by pkg-config, flog for Qt skipped"
+else
+check-qt: cpp/qt/test_qt
+	QT_LOGGING_RULES= ./cpp/qt/test_qt
+endif
+
 #! The compile-out switch, built both ways from one probe. The binaries
 #! check what reached an output; the objects are read for what must not be
 #! in the code at all -- a removed entry's string, and with nothing compiled
@@ -89,7 +107,7 @@ test_compiled_out_info: test_compiled_out_info.o $(LIB)
 
 #! Runs the assertions. `test` is the demonstration program and prints for a
 #! person to read; this returns non-zero when something is wrong.
-check: test_pool test_queue test_from_cpp cpp/test_cpp test_compiled_out_none test_compiled_out_info check-avr
+check: test_pool test_queue test_from_cpp cpp/test_cpp test_compiled_out_none test_compiled_out_info check-avr check-qt
 	./test_pool
 	./test_from_cpp
 	./cpp/test_cpp
