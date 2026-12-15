@@ -480,12 +480,15 @@ int flog_disconnect(flog_connection_t *c)
 	flog_connection_t **at=&c->source->first_connection;
 	while(*at && *at!=c)
 		at=&(*at)->next;
-	if(!*at)
-		return(1);
-	*at=c->next;
+	//! Not in the list its source names: the connection is cleared all the
+	//! same, so its storage can be connected again -- left set, every
+	//! flog_connect() refused it for ever (review, 2026-12-15).
+	int found = *at != NULL;
+	if(found)
+		*at=c->next;
 	c->source=NULL;
 	c->next=NULL;
-	return(0);
+	return(found ? 0 : 1);
 }
 
 
@@ -641,9 +644,10 @@ int _flog_printf(flog_t *p,const char *subsystem,
 	char *text;
 	va_list ap;
 	va_start(ap,textf);
-	if(vasprintf(&text,textf,ap)==-1)
-		return(1);
+	int formatted=vasprintf(&text,textf,ap);
 	va_end(ap);
+	if(formatted==-1)
+		return(1);
 #define FLOG_TEXT_RELEASE() free(text)
 #else
 	//! Fixed buffer, truncating: see FLOG_CONFIG_TEXT_MAX. vsnprintf always
@@ -675,7 +679,7 @@ int _flog_printf(flog_t *p,const char *subsystem,
 #ifndef FLOG_CONFIG_ALLOW_NULL_MESSAGES
 	if(!msg.msg_id && !msg.text) {
 		FLOG_TEXT_RELEASE();
-		return(1);
+		return(3);
 	}
 #endif //FLOG_CONFIG_ALLOW_NULL_MESSAGES
 	if(subsystem && subsystem[0])
@@ -684,7 +688,7 @@ int _flog_printf(flog_t *p,const char *subsystem,
 #ifdef FLOG_CONFIG_TIMESTAMP_USEC
 	if(gettimeofday(&msg.timestamp,NULL)) {
 		FLOG_TEXT_RELEASE();
-		return(1);
+		return(2);
 	}
 #else //FLOG_CONFIG_TIMESTAMP_USEC
 	msg.timestamp = time(NULL);

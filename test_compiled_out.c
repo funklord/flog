@@ -39,6 +39,10 @@ int main(void)
 	flog_printf(log,"probe",FLOG_INFO,0,"MARK_LEVEL_INFO %d",2);
 	flog_printf(log,"probe",FLOG_DEBUG,0,"MARK_LEVEL_DEBUG %d",3);
 	flog_printf(log,"probe",FLOG_TRACE,0,"MARK_LEVEL_TRACE %d",4);
+	//! Holds that flog.h stands alone: this file includes stdio.h and
+	//! nothing else, and flog_assert calls abort(), whose header flog.h
+	//! once left to its caller (review, 2026-12-15).
+	flog_assert(log, delivered >= 0);
 	destroy_flog_t(log);
 #ifdef FLOG_CONFIG_DISABLE
 	const int expected=0;

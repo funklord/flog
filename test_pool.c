@@ -17,6 +17,9 @@
 #include "flog_string.h"
 #include <stdio.h>
 #include <string.h>
+#include <signal.h>
+#include <sys/wait.h>
+#include <unistd.h>
 
 static int failures;
 
@@ -391,6 +394,80 @@ static void test_a_cycle_ends(void)
 }
 
 
+//! A failed assertion with a `%` in its condition aborts and says so.
+//!
+//! flog_assert passed the condition's text to flog_printf as the format,
+//! so `strcmp(f,"%s %s %s")` read three strings that were not there and
+//! crashed (review, 2026-12-15). Run in a child, since it aborts: the child
+//! must end by SIGABRT, not SIGSEGV, having written the condition.
+static int assert_pipe=-1;
+static int write_to_pipe(flog_t *p, const flog_msg_t *msg)
+{
+	(void)p;
+	if(msg->text)
+		(void)!write(assert_pipe,msg->text,strlen(msg->text));
+	return(0);
+}
+
+static void test_an_assertion_with_a_percent_aborts_cleanly(void)
+{
+	int fds[2];
+	CHECK(pipe(fds)==0);
+	pid_t child=fork();
+	if(child==0) {
+		close(fds[0]);
+		assert_pipe=fds[1];
+		flog_t log;
+		init_flog_t(&log);
+		log.output_func=write_to_pipe;
+		const char *f="%d";
+		flog_assert(&log, strcmp(f,"%s %s %s")==0);
+		_exit(0);
+	}
+	close(fds[1]);
+	char got[128]={0};
+	ssize_t n=read(fds[0],got,sizeof(got)-1);
+	close(fds[0]);
+	int status=0;
+	waitpid(child,&status,0);
+	CHECK(WIFSIGNALED(status) && WTERMSIG(status)==SIGABRT);
+	CHECK(n>0 && strstr(got,"%s %s %s")!=NULL);
+}
+
+
+//! An ID past the table of names is shown as its number.
+//!
+//! The names were indexed unchecked, so 9000 read past the table's end.
+static void test_an_unknown_message_id_is_its_number(void)
+{
+	char buf[32];
+	CHECK(flog_get_str_msg_id(buf,sizeof(buf),(flog_msg_id_t)9000)>=0);
+	CHECK(strcmp(buf,"(9000)")==0);
+}
+
+
+//! A connection its source's list does not hold is cleared all the same,
+//! so it can be connected again.
+static void test_a_stale_connection_can_be_reused(void)
+{
+	flog_t *a=create_flog_t("a",FLOG_ACCEPT_ALL);
+	flog_t *b=create_flog_t("b",FLOG_ACCEPT_ALL);
+	flog_connection_t c={0};
+	CHECK(a&&b);
+	if(a&&b) {
+		CHECK(flog_connect(a,&c,b,FLOG_ACCEPT_ALL)==0);
+		//! Unlinked behind its back, as a log reset with memset would.
+		a->first_connection=NULL;
+		CHECK(flog_disconnect(&c)!=0);
+		CHECK(c.source==NULL);
+		CHECK(flog_connect(a,&c,b,FLOG_ACCEPT_ALL)==0);
+		flog_disconnect(&c);
+	}
+	destroy_flog_t(a);
+	destroy_flog_t(b);
+}
+
+
 int main(void)
 {
 	test_the_pool_hands_out_its_slots_and_then_refuses();
@@ -404,6 +481,9 @@ int main(void)
 	test_connect_refuses_what_would_break();
 	test_a_static_chain_needs_no_call();
 	test_a_cycle_ends();
+	test_an_assertion_with_a_percent_aborts_cleanly();
+	test_an_unknown_message_id_is_its_number();
+	test_a_stale_connection_can_be_reused();
 	if(failures) {
 		fprintf(stderr,"test_pool: %d failure(s)\n",failures);
 		return(1);

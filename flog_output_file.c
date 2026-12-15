@@ -36,18 +36,18 @@ int flog_output_file(flog_t *log,const flog_msg_t *msg)
 	FILE *f;
 	if((f = fopen(log->output_func_data,"a+t"))==NULL) {
 		log->output_error=errno;
-		flog_printf(log->error_log,"fopen",FLOG_ERROR,FLOG_MSG_CANNOT_OPEN_FILE,"%s (%s)", log->output_func_data, strerror(log->output_error));
+		flog_printf(log->error_log,"fopen",FLOG_ERROR,FLOG_MSG_CANNOT_OPEN_FILE,"%s (%s)", (const char *)log->output_func_data, strerror(log->output_error));
 		return(log->output_error);
 	}
 	if(fputs(str,f)==EOF) {
 		log->output_error=errno;
 		fclose(f); //close to avoid multiple fp recursion
-		flog_printf(log->error_log,"fprintf",FLOG_ERROR,FLOG_MSG_CANNOT_WRITE_FILE,"%s (%s)", log->output_func_data, strerror(log->output_error));
+		flog_printf(log->error_log,"fprintf",FLOG_ERROR,FLOG_MSG_CANNOT_WRITE_FILE,"%s (%s)", (const char *)log->output_func_data, strerror(log->output_error));
 		return(log->output_error);
 	}
 	if(fclose(f)==EOF) {
 		log->output_error=errno;
-		flog_printf(log->error_log,"fclose",FLOG_ERROR,FLOG_MSG_CANNOT_WRITE_FILE,"%s (%s)", log->output_func_data, strerror(log->output_error));
+		flog_printf(log->error_log,"fclose",FLOG_ERROR,FLOG_MSG_CANNOT_WRITE_FILE,"%s (%s)", (const char *)log->output_func_data, strerror(log->output_error));
 		return(log->output_error);
 	}
 	return(0);

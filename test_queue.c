@@ -188,11 +188,56 @@ static void test_a_producer_thread_against_a_consumer(void)
 }
 
 
+//! A queued entry's source file and function are copied, not borrowed.
+//!
+//! The slot kept the pointers, safe only for string literals; an entry
+//! built another way pointed into storage gone by the drain (review,
+//! 2026-12-15). Here the strings are overwritten before the drain.
+static char last_func[FLOG_CONFIG_QUEUE_SOURCE_MAX];
+static int collect_source(flog_t *p, const flog_msg_t *msg)
+{
+	(void)p;
+#ifdef FLOG_CONFIG_SRC_INFO
+	snprintf(last_func,sizeof(last_func),"%s",msg->src_func ? msg->src_func : "");
+#else
+	(void)msg;
+#endif
+	return(0);
+}
+
+static void test_source_strings_are_copied(void)
+{
+#ifdef FLOG_CONFIG_SRC_INFO
+	flog_t out;
+	init_flog_t(&out);
+	out.accepted_msg_type=FLOG_ACCEPT_TRACE;
+	out.output_func=collect_source;
+	flog_queue_slot_t slots[2];
+	flog_queue_t q;
+	CHECK(flog_queue_init(&q,slots,2,&out)==0);
+	char file[16], func[16];
+	snprintf(file,sizeof(file),"built.c");
+	snprintf(func,sizeof(func),"builder");
+	flog_msg_t msg;
+	init_flog_msg_t(&msg);
+	msg.type=FLOG_INFO;
+	msg.text="built by hand";
+	msg.src_file=file;
+	msg.src_func=func;
+	flog_add_msg(&q.inlet,&msg);
+	memset(func,'Z',sizeof(func)-1);
+	CHECK(flog_queue_drain(&q)==1);
+	CHECK(strcmp(last_func,"builder")==0);
+#endif
+}
+
+
 int main(void)
 {
 	test_order_drop_and_report();
 	test_long_text_is_cut_and_counted();
 	test_init_refuses_too_few_slots();
+	test_source_strings_are_copied();
 	test_a_producer_thread_against_a_consumer();
 	if(failures) {
 		fprintf(stderr,"test_queue: %d failure(s)\n",failures);

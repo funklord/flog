@@ -67,10 +67,17 @@ int flog_get_str_iso_timestamp(char *buf, size_t cap, const flog_timestamp_t ts)
 	size_t len=0;
 	buf[0]='\0';
 #ifdef FLOG_CONFIG_TIMESTAMP_USEC
-	ts_tm = *localtime(&ts.tv_sec);
+	//! localtime() is NULL for a time it cannot represent.
+	const struct tm *lt = localtime(&ts.tv_sec);
+	if(!lt)
+		return(0);
+	ts_tm = *lt;
 	sb_add(buf,cap,&len,"%04d-%02d-%02d %02d:%02d:%02d.%06d", ts_tm.tm_year+1900, ts_tm.tm_mon+1, ts_tm.tm_mday, ts_tm.tm_hour, ts_tm.tm_min, ts_tm.tm_sec, (int)ts.tv_usec);
 #else //FLOG_CONFIG_TIMESTAMP_USEC
-	ts_tm = *localtime(&ts);
+	const struct tm *lt = localtime(&ts);
+	if(!lt)
+		return(0);
+	ts_tm = *lt;
 	sb_add(buf,cap,&len,"%04d-%02d-%02d %02d:%02d:%02d", ts_tm.tm_year+1900, ts_tm.tm_mon+1, ts_tm.tm_mday, ts_tm.tm_hour, ts_tm.tm_min, ts_tm.tm_sec);
 #endif //FLOG_CONFIG_TIMESTAMP_USEC
 	return((int)len);
@@ -133,6 +140,13 @@ int flog_get_str_msg_id(char *buf, size_t cap, const flog_msg_id_t msg_id)
 		return(0);
 	if(msg_id>=FLOG_MSG_ID_AMOUNT_RESERVED_FOR_ERRNO) {
 #ifdef FLOG_CONFIG_MSG_ID_STRINGS
+		//! An ID past the table -- a consumer's own, or a mistake -- is
+		//! shown as its number: the table was indexed unchecked, and 9000
+		//! read past its end (review, 2026-12-15).
+		if(msg_id>=FLOG_MSG_ID_AMOUNT) {
+			sb_add(buf,cap,&len,"(%d)", msg_id);
+			return((int)len);
+		}
 		//! @todo we need to run toupper() on the first char of the message (maybe another function?)
 #ifdef FLOG_CONFIG_OUTPUT_SHOW_MSG_ID
 		sb_add(buf,cap,&len,"(%d) %s", msg_id, flog_msg_id_str[msg_id-FLOG_MSG_ID_AMOUNT_RESERVED_FOR_ERRNO]);

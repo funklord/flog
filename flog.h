@@ -62,6 +62,10 @@
 #include <stdio.h>
 #include <stdarg.h>
 #include <stdint.h>
+#ifdef FLOG_CONFIG_ABORT_ON_ASSERT
+//! flog_assert() calls abort().
+#include <stdlib.h>
+#endif
 
 //! C linkage for a C++ consumer, which calls these from the C library.
 #ifdef __cplusplus
@@ -399,7 +403,7 @@ typedef uint_fast8_t flog_msg_type_t;
 #define flog_assert(p, cond) \
 { \
 	if(!(cond)) { \
-		flog_printf(p,NULL,FLOG_ERROR,FLOG_MSG_ASSERTION_FAILED,#cond); \
+		flog_printf(p,NULL,FLOG_ERROR,FLOG_MSG_ASSERTION_FAILED,"%s",#cond); \
 		abort(); \
 	} \
 }
@@ -407,7 +411,7 @@ typedef uint_fast8_t flog_msg_type_t;
 #define flog_assert(p, cond) \
 { \
 	if(!(cond)) \
-		flog_printf(p,NULL,FLOG_ERROR,FLOG_MSG_ASSERTION_FAILED,#cond); \
+		flog_printf(p,NULL,FLOG_ERROR,FLOG_MSG_ASSERTION_FAILED,"%s",#cond); \
 }
 #endif //FLOG_CONFIG_ABORT_ON_ASSERT
 
@@ -499,6 +503,17 @@ typedef struct {
 //! These can be appended to each other in a tree structure (by using flog_append_sublog())
 //! to form good flow and structure in software.
 //! Sublogs are created for 3 main purposes: namespacing, multiple outputs and filtering
+//! The compiler checks a format against its arguments where it can: the
+//! C++ overloads always had it, and C's _flog_printf did not, which let
+//! flog_assert() pass its condition as a format -- a `%` in it was read as a
+//! conversion, and `strcmp(fmt,"%s %s %s")` crashed (review, 2026-12-15).
+#if defined(__GNUC__)
+#define FLOG_FORMAT_CHECK(fmt, args) __attribute__((format(printf, fmt, args)))
+#else
+#define FLOG_FORMAT_CHECK(fmt, args)
+#endif
+
+
 //! A connection: what one log emits, passed on to a receiving log.
 
 //! Logs connect like Qt's signals and slots (holder, 2026-12-15): a log
@@ -585,10 +600,10 @@ int flog_disconnect(flog_connection_t *c);
 
 #ifdef FLOG_CONFIG_SRC_INFO
 int _flog_print(flog_t *p,const char *subsystem,const char *src_file,uint_fast16_t src_line,const char *src_func,flog_msg_type_t type,flog_msg_id_t msg_id,const char *text);
-int _flog_printf(flog_t *p,const char *subsystem,const char *src_file,uint_fast16_t src_line,const char *src_func,flog_msg_type_t type,flog_msg_id_t msg_id,const char *textf, ...);
+int _flog_printf(flog_t *p,const char *subsystem,const char *src_file,uint_fast16_t src_line,const char *src_func,flog_msg_type_t type,flog_msg_id_t msg_id,const char *textf, ...) FLOG_FORMAT_CHECK(8,9);
 #else
 int _flog_print(flog_t *p,const char *subsystem,flog_msg_type_t type,flog_msg_id_t msg_id,const char *text);
-int _flog_printf(flog_t *p,const char *subsystem,flog_msg_type_t type,flog_msg_id_t msg_id,const char *textf, ...);
+int _flog_printf(flog_t *p,const char *subsystem,flog_msg_type_t type,flog_msg_id_t msg_id,const char *textf, ...) FLOG_FORMAT_CHECK(5,6);
 #endif
 
 #ifdef DEBUG

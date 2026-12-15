@@ -74,9 +74,19 @@ typedef FLOG_CONFIG_QUEUE_INDEX flog_queue_index_t;
 #endif
 
 
-//! One queued entry: the fields of a flog_msg_t, its strings copied.
-//! Source file and function are string literals, which live for the whole
-//! program, so they are kept as pointers.
+//! @def FLOG_CONFIG_QUEUE_SOURCE_MAX
+//! A slot's room for the source file and for the function, each, with
+//! FLOG_CONFIG_SRC_INFO; cut and counted beyond it.
+#ifndef FLOG_CONFIG_QUEUE_SOURCE_MAX
+#define FLOG_CONFIG_QUEUE_SOURCE_MAX 48
+#endif
+
+
+//! One queued entry: the fields of a flog_msg_t, its strings copied --
+//! the source file and function too. Those are string literals when flog's
+//! macros made the entry, but not when an entry was built another way, and
+//! a pointer kept across the queue then outlived what it pointed at (review,
+//! 2026-12-15: use after free, and after return).
 typedef struct {
 	flog_msg_type_t type;
 	flog_msg_id_t msg_id;
@@ -84,9 +94,11 @@ typedef struct {
 	flog_timestamp_t timestamp;
 #endif
 #ifdef FLOG_CONFIG_SRC_INFO
-	const char *src_file;
 	uint_fast16_t src_line;
-	const char *src_func;
+	uint8_t has_src_file;
+	uint8_t has_src_func;
+	char src_file[FLOG_CONFIG_QUEUE_SOURCE_MAX];
+	char src_func[FLOG_CONFIG_QUEUE_SOURCE_MAX];
 #endif
 	uint8_t has_subsystem;
 	uint8_t has_text;

@@ -58,9 +58,13 @@ static int queue_put(flog_t *p, const flog_msg_t *msg)
 	s->timestamp=msg->timestamp;
 #endif
 #ifdef FLOG_CONFIG_SRC_INFO
-	s->src_file=msg->src_file;
 	s->src_line=msg->src_line;
-	s->src_func=msg->src_func;
+	s->has_src_file=msg->src_file!=NULL;
+	if(msg->src_file)
+		cut|=copy_cut(s->src_file,sizeof(s->src_file),msg->src_file);
+	s->has_src_func=msg->src_func!=NULL;
+	if(msg->src_func)
+		cut|=copy_cut(s->src_func,sizeof(s->src_func),msg->src_func);
 #endif
 	s->has_subsystem=msg->subsystem!=NULL;
 	if(msg->subsystem)
@@ -129,9 +133,9 @@ flog_queue_index_t flog_queue_drain(flog_queue_t *q)
 		msg.timestamp=s->timestamp;
 #endif
 #ifdef FLOG_CONFIG_SRC_INFO
-		msg.src_file=s->src_file;
+		msg.src_file=s->has_src_file ? s->src_file : NULL;
 		msg.src_line=s->src_line;
-		msg.src_func=s->src_func;
+		msg.src_func=s->has_src_func ? s->src_func : NULL;
 #endif
 		msg.subsystem=s->has_subsystem ? s->subsystem : NULL;
 		msg.text=s->has_text ? s->text : NULL;
