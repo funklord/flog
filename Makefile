@@ -38,10 +38,36 @@ test: $(LIB) $(HEADER) test.o
 test_pool: $(LIB) $(HEADER) test_pool.o
 	$(CC) $(LDFLAGS) test_pool.o $(LIB) -o $@
 
+#! The compile-out switch, built both ways from one probe. The binaries
+#! check what reached an output; the objects are read for what must not be
+#! in the code at all -- a removed entry's string, and with nothing compiled
+#! in, the call to the emitter. A check that read nothing would pass, so the
+#! second build also asserts that the strings it keeps ARE there.
+test_compiled_out_none.o: test_compiled_out.c $(HEADER)
+	$(CC) $(CFLAGS) -DFLOG_CONFIG_DISABLE -c $< -o $@
+
+test_compiled_out_info.o: test_compiled_out.c $(HEADER)
+	$(CC) $(CFLAGS) -DFLOG_CONFIG_COMPILED=FLOG_ACCEPT_INFO -c $< -o $@
+
+test_compiled_out_none: test_compiled_out_none.o $(LIB)
+	$(CC) $(LDFLAGS) $< $(LIB) -o $@
+
+test_compiled_out_info: test_compiled_out_info.o $(LIB)
+	$(CC) $(LDFLAGS) $< $(LIB) -o $@
+
 #! Runs the assertions. `test` is the demonstration program and prints for a
 #! person to read; this returns non-zero when something is wrong.
-check: test_pool
+check: test_pool test_compiled_out_none test_compiled_out_info
 	./test_pool
+	./test_compiled_out_none
+	./test_compiled_out_info
+	@n=$$(strings test_compiled_out_none.o | grep -c MARK_LEVEL_); \
+	if [ "$$n" -ne 0 ]; then echo "check: $$n entry string(s) left with FLOG_CONFIG_DISABLE" >&2; exit 1; fi; \
+	if nm test_compiled_out_none.o | grep -q '_flog_print'; then echo "check: an emit call left with FLOG_CONFIG_DISABLE" >&2; exit 1; fi; \
+	got=$$(strings test_compiled_out_info.o | grep -o 'MARK_LEVEL_[A-Z]*' | sort | tr '\n' ' '); \
+	want='MARK_LEVEL_CRITICAL MARK_LEVEL_ERROR MARK_LEVEL_INFO MARK_LEVEL_NOTE MARK_LEVEL_WARNING '; \
+	if [ "$$got" != "$$want" ]; then echo "check: compiled to info, found: $$got" >&2; exit 1; fi; \
+	echo "check: compiled-out entries are absent from the objects"
 
 doxygen: Doxyfile $(SRC) $(HEADER)
 	$(DOXYGEN)

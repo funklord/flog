@@ -180,3 +180,16 @@
 //! @def FLOG_CONFIG_OUTPUT_FILE
 //! If defined, then flog will include the simple file output module.
 #define FLOG_CONFIG_OUTPUT_FILE
+
+
+//! @def FLOG_CONFIG_COMPILED
+//! The levels compiled into the program, as an accept mask (every level if
+//! unset); entries at other levels are removed by the compiler. For a
+//! microcontroller that cannot spare the flash for debug and trace:
+//#define FLOG_CONFIG_COMPILED FLOG_ACCEPT_INFO
+
+
+//! @def FLOG_CONFIG_DISABLE
+//! If defined, every entry is compiled out, so the cost of logging can be
+//! measured against a build without it. flog_assert() still aborts.
+//#define FLOG_CONFIG_DISABLE

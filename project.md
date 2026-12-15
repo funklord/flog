@@ -216,7 +216,14 @@ stdio. hal9001 has not been told anything.
 2. ~~`trace` for `DEEP_DEBUG`, the old names kept as aliases.~~ Done
    2026-12-15: `FLOG_TRACE`, `FLOG_ACCEPT_TRACE`, rendered "Trace";
    `test_pool` holds that `FLOG_ACCEPT_ALL` drops it.
-3. The compile-out switch: everything, and per level.
+3. ~~The compile-out switch: everything, and per level.~~ Done
+   2026-12-15: `FLOG_CONFIG_DISABLE` and `FLOG_CONFIG_COMPILED` (a mask
+   of the levels kept). The emit macros test a constant, which GCC folds
+   even at `-O0`, so a removed entry leaves no call and no string --
+   `make check` reads the objects to hold that. The macros return nothing
+   now, since a compiled-out call cannot return a result; no consumer used
+   one. `make clean` does not yet remove the two probe binaries
+   (`test_compiled_out_none`, `_info`); `.gitignore` covers them.
 4. The connection model in C: the struct, emit walking a list, static
    tables, direct connections first -- the existing single output as the
    first case.

@@ -291,6 +291,32 @@ typedef uint_fast8_t flog_msg_type_t;
 //! -Wpedantic and had tried exactly that suppression.
 
 
+//! @def FLOG_CONFIG_COMPILED
+//! The levels compiled into the program, as an accept mask; every level
+//! when unset. An entry at a level outside it is removed by the compiler
+//! with its arguments and strings -- the condition below is a constant, and
+//! GCC folds it even at -O0 -- so a program can be profiled against a
+//! build without its logging, or a microcontroller can leave debug and
+//! trace out of flash. Measured 2026-12-15: with the mask 0 no call and no
+//! string of an entry is left in the object.
+//!
+//! @def FLOG_CONFIG_DISABLE
+//! Compile every entry out: the mask becomes nothing, whatever
+//! FLOG_CONFIG_COMPILED says. The library itself still links, and
+//! flog_assert() still aborts -- a switch for measuring logging must not
+//! change what the program does.
+#ifdef FLOG_CONFIG_DISABLE
+#undef FLOG_CONFIG_COMPILED
+#define FLOG_CONFIG_COMPILED 0
+#elif !defined(FLOG_CONFIG_COMPILED)
+#define FLOG_CONFIG_COMPILED 0xff
+#endif
+
+//! Whether an entry at `type` is compiled in. A constant wherever `type`
+//! is, which is what lets the compiler drop the call.
+#define FLOG_IS_COMPILED(type) (((type) & (FLOG_CONFIG_COMPILED)) != 0)
+
+
 //! emit an flog message
 
 //! use this when you need to emit simple text messages and flog_printf() when formatting is needed
@@ -299,15 +325,14 @@ typedef uint_fast8_t flog_msg_type_t;
 //! @param[in] type use one of the FLOG_* defines
 //! @param[in] msg_id optionally use errno or one of the FLOG_MSG_* defines
 //! @param[in] text message text
-//! @retval 0 success
-//! @retval 1 error while adding message to log
-//! @retval 2 error unable to get time
-//! @retval 3 did not add null message (flog is configured not to allow null messages)
+//! Returns nothing: it is compiled out with the levels it is not built for
+//! (FLOG_CONFIG_COMPILED), so it cannot promise a result. _flog_print()
+//! returns one for a caller that needs it.
 //! @see _flog_print(), flog_printf(), flog_dprint()
 #ifdef FLOG_CONFIG_SRC_INFO
-#define flog_print(p, subsystem, type, msg_id, text) _flog_print(p,subsystem,__FILE__,__LINE__,__func__,type,msg_id,text)
+#define flog_print(p, subsystem, type, msg_id, text) (FLOG_IS_COMPILED(type) ? (void)_flog_print(p,subsystem,__FILE__,__LINE__,__func__,type,msg_id,text) : (void)0)
 #else
-#define flog_print(p, subsystem, type, msg_id, text) _flog_print(p,subsystem,type,msg_id,text)
+#define flog_print(p, subsystem, type, msg_id, text) (FLOG_IS_COMPILED(type) ? (void)_flog_print(p,subsystem,type,msg_id,text) : (void)0)
 #endif
 
 
@@ -319,15 +344,12 @@ typedef uint_fast8_t flog_msg_type_t;
 //! @param[in] type use one of the FLOG_* defines
 //! @param[in] msg_id optionally use errno or one of the FLOG_MSG_* defines
 //! @param[in] ... formatted message text
-//! @retval 0 success
-//! @retval 1 error while adding message to log
-//! @retval 2 error unable to get time
-//! @retval 3 did not add null message (flog is configured not to allow null messages)
+//! Returns nothing, as flog_print().
 //! @see _flog_printf(), flog_print(), flog_dprintf()
 #ifdef FLOG_CONFIG_SRC_INFO
-#define flog_printf(p, subsystem, type, msg_id, ...) _flog_printf(p,subsystem,__FILE__,__LINE__,__func__,type,msg_id,__VA_ARGS__)
+#define flog_printf(p, subsystem, type, msg_id, ...) (FLOG_IS_COMPILED(type) ? (void)_flog_printf(p,subsystem,__FILE__,__LINE__,__func__,type,msg_id,__VA_ARGS__) : (void)0)
 #else
-#define flog_printf(p, subsystem, type, msg_id, ...) _flog_printf(p,subsystem,type,msg_id,__VA_ARGS__)
+#define flog_printf(p, subsystem, type, msg_id, ...) (FLOG_IS_COMPILED(type) ? (void)_flog_printf(p,subsystem,type,msg_id,__VA_ARGS__) : (void)0)
 #endif
 
 
