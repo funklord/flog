@@ -34,7 +34,7 @@ HEADERQT = cpp/qt/flog_qt.hpp
 SRCQT = cpp/qt/flog_qt.cpp
 
 ##Rules
-.PHONY : all lib clean distclean valgrind_test check check-avr check-qt check-py check-pil check-record style style-tool style-source style-docs hooks
+.PHONY : all lib clean distclean valgrind_test check check-avr check-qt check-py check-pil check-readme check-record style style-tool style-source style-docs hooks
 
 all: lib libpp
 
@@ -110,6 +110,10 @@ check-pil:
 check-py:
 	cd py && python3 -m unittest -q test_flog
 
+#! The README's C, C++ and Python programs, built and run as printed.
+check-readme:
+	timeout 120 python3 test_readme.py -q
+
 ifeq ($(QT_LIBS),)
 check-qt:
 	@echo "check-qt: Qt 6 not found by pkg-config, flog for Qt skipped"
@@ -137,7 +141,7 @@ test_compiled_out_info: test_compiled_out_info.o $(LIB)
 
 #! Runs the assertions. `test` is the demonstration program and prints for a
 #! person to read; this returns non-zero when something is wrong.
-check: test_pool test_queue test_from_cpp cpp/test_cpp test_compiled_out_none test_compiled_out_info check-avr check-qt check-py check-pil check-record
+check: test_pool test_queue test_from_cpp cpp/test_cpp test_compiled_out_none test_compiled_out_info check-avr check-qt check-py check-pil check-readme check-record
 	./test_pool
 	./test_from_cpp
 	./cpp/test_cpp

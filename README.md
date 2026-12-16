@@ -43,6 +43,8 @@ int store_open(flog_t *log, const char *path)
 #include "flog.h"
 #include "flog_output_stdio.h"
 
+int store_open(flog_t *log, const char *path);   /* the library above */
+
 int main(void)
 {
 	flog_t *app = create_flog_t("app", FLOG_ACCEPT_ALL);
@@ -217,7 +219,8 @@ output, certified output and embedded targets want IDs.
 - **flog's own IDs** are in `flog_msg_id.h`.
 - **A program's own IDs** come from tolk (`~/src/tolk`). `tolk ids`
   numbers each `flog_print`/`flog_printf` call and writes the header that
-  defines them.
+  defines them. Give it `--first 9000`: an ID below 8000 is read as an
+  `errno` value, and flog's own follow from 8000.
 
 ## Translation
 
