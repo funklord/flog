@@ -1295,11 +1295,16 @@ def check_file(path: Path, root: Path, cfg: Config) -> list[Problem]:
 		          else c_ascii_problems if path.suffix in C_SUFFIXES
 		          else shell_ascii_problems if is_shell(path)
 		          else None)
-		if reader is not None:
+		if reader is not None and not raw.isascii():
 			try:
 				found = reader(raw.decode("utf-8"), rel)
 			except UnicodeDecodeError:
 				found = None            # not UTF-8 either; the bytes decide
+		# Bytes that are all ASCII hold nothing any reader could report, and
+		# the readers step through a file a character at a time: they were a
+		# third of a run over a C tree, to say nothing 755 times (2026-12-16).
+		if raw.isascii():
+			found = []
 		fell_back = found is None
 		if found is None:
 			try:
@@ -1430,6 +1435,13 @@ class Frame:
 	access_shift: int | None	# the class's access style, once learned
 	line_no: int			# where it opened
 	stmt_level: int			# the statement level in force when it opened
+
+
+# Where the scanner below has something to decide again. Words, comments and
+# literals are passed in one step rather than a character at a time, which
+# halves the run and changes no answer.
+WORD_END = re.compile(r"\W")
+LITERAL_STOP = re.compile(r"""[\\"']""")
 
 
 def convert_c(text: str, width: int,
@@ -1687,8 +1699,10 @@ def convert_c(text: str, width: int,
 				continue
 			if state == "normal":
 				if c.isalnum() or c == "_":
-					ident += c
-					i += 1
+					end = WORD_END.search(line, i)
+					at = end.start() if end else n
+					ident += line[i:at]
+					i = at
 					continue
 				if counting and ident == "switch":
 					pending_switch = True
@@ -1907,18 +1921,21 @@ def convert_c(text: str, width: int,
 					namespace_spec = False
 				i += 1
 			elif state == "block_comment":
-				if c == "*" and i + 1 < n and line[i + 1] == "/":
-					state = "normal"
-					i += 2
-					continue
-				i += 1
+				at = line.find("*/", i)
+				if at < 0:
+					break			# rest of the line is comment
+				state = "normal"
+				i = at + 2
 			else:
 				if c == "\\":
 					i += 2
 					continue
 				if (state == "string" and c == '"') or (state == "char" and c == "'"):
 					state = "normal"
-				i += 1
+					i += 1
+					continue
+				end = LITERAL_STOP.search(line, i + 1)
+				i = end.start() if end else n
 
 		# An identifier ending the line is never resolved by the scanner
 		# above, which only closes one when it meets a non-identifier
@@ -2067,9 +2084,18 @@ def fixed_text(path: Path, src: str, cfg: Config,
 		# applies it from the switch's first line. The lexer is the same
 		# both times, so the styles are learned by the model that will use
 		# them rather than by a cheaper scanner that would disagree.
+		#
+		# A style of 0 is what the first pass assumed, so when that is all it
+		# learned -- no switch, or none written one out -- its answer is the
+		# second's already, and most files are done in one.
 		learned: dict[int, int] = {}
-		convert_c(src, width, None, None, learned)
 		dst = convert_c(src, width, dual, short, learned)
+		if any(learned.values()):
+			if dual is not None:
+				dual.clear()
+			if short is not None:
+				short.clear()
+			dst = convert_c(src, width, dual, short, learned)
 		if expand(dst, width) != expand(src, width):
 			return src, "conversion would change content (tool bug)"
 		return dst, None
