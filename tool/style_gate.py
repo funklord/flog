@@ -42,6 +42,7 @@ Usage:
     style_gate.py index [--root DIR] [open|settled|superseded|KEY]
                                           # its decision-bearing sections
     style_gate.py cites [--root DIR] ID   # where the document's #ID is cited
+    style_gate.py logs  [--root DIR]      # modules holding no log entry
 
 Configuration is `.style-gate.toml` at the project root; every key is
 optional. See DEFAULTS below for the meaning and the shipped values.
@@ -191,6 +192,17 @@ DEFAULTS: Config = {
 	# nobody reads (holder, 2026-11-23, of shell). Paths from the tree's
 	# root, or globs over them. They still get the text checks.
 	"tab_exempt": [],
+
+	# What this tree logs with, for `logs`: names of functions, macros or
+	# methods, `*` standing for part of one ("flog_printf", "*_LOG",
+	# "logger.warning"). Each tree names its own, because no one pattern fits:
+	# a survey that guessed missed the helpers fuzznet and hull log through
+	# (2026-12-15). Empty means the question cannot be answered here, and
+	# `logs` says that rather than calling every module silent.
+	"log_calls": [],
+	# Modules that need no entry -- tests, tables, pure computation -- as
+	# paths from the root or globs over them.
+	"log_none": [],
 }
 
 SKIP_DIR_NAMES = frozenset({"__pycache__", ".git"})
@@ -525,11 +537,15 @@ def has_shebang(path: Path) -> bool:
 		return False
 
 
+def named(rel: Path, entry: str) -> bool:
+	"""Whether a config entry, a path or a glob over paths, names this file."""
+	entry = entry.strip("/")
+	return rel.as_posix() == entry or fnmatch.fnmatchcase(rel.as_posix(), entry)
+
+
 def tab_exempt(rel: Path, cfg: Config) -> bool:
 	"""A file the tree has named as outside the tab rule."""
-	name = rel.as_posix()
-	return any(name == e.strip("/") or fnmatch.fnmatchcase(name, e.strip("/"))
-	           for e in cfg["tab_exempt"])
+	return any(named(rel, e) for e in cfg["tab_exempt"])
 
 
 def wants_text(path: Path, cfg: Config) -> bool:
@@ -2763,6 +2779,122 @@ def summaryless_docs(root: Path, files: list[Path],
 	return problems
 
 
+# ------------------------------------------------------------ log entries
+
+#: Gated kinds that are not modules: declarations, and what is not a program.
+NOT_MODULES = frozenset({".h", ".hh", ".hpp", ".situ", ".ebnf"})
+
+# A comment or a literal, whichever starts first, so that a `//` inside a
+# string opens nothing. Comments are blanked and literals emptied: a call
+# named in either is not a call.
+C_INERT = re.compile(r"""//[^\n]*|/\*.*?\*/|"(?:\\.|[^"\\\n])*"|"""
+                     r"""(?<!\w)'(?:\\.|[^'\\\n])*'""", re.S)
+PY_INERT = re.compile(r"""\"{3}.*?\"{3}|'{3}.*?'{3}|#[^\n]*|"""
+                      r""""(?:\\.|[^"\\\n])*"|'(?:\\.|[^'\\\n])*'""", re.S)
+C_DEFINE = re.compile(r"^[ \t]*#[ \t]*define\b(?:[^\n]*\\\n)*[^\n]*", re.M)
+PY_DEF = re.compile(r"\bdef[ \t]+\w+")
+
+
+def log_call_patterns(name: str) -> dict[str, re.Pattern[str]]:
+	"""How a call of `name` is written, by how a language writes calls."""
+	body = re.escape(name).replace(r"\*", r"\w*")
+	return {"c": re.compile(rf"(?<!\w){body}\s*\("),
+	        "shell": re.compile(rf"(?<![\w./-]){body}[ \t]+(?![=)])\S"),
+	        "lisp": re.compile(rf"\({body}(?![\w-])")}
+
+
+def log_scan(path: Path) -> tuple[str, str, int] | None:
+	"""A module's calling convention, its text with what is not code
+	blanked, and its length; None when it cannot be read."""
+	try:
+		text = path.read_text(encoding="utf-8", errors="replace")
+	except OSError:
+		return None
+	lines = len(text.splitlines())
+	if is_python(path):
+		return "c", PY_DEF.sub("def", PY_INERT.sub('""', text)), lines
+	if path.suffix == ".l":
+		return "lisp", re.sub(r"(?m)#.*$", "", text), lines
+	if is_shell(path):
+		return "shell", re.sub(r"(?m)(?:^|(?<=\s))#.*$", "", text), lines
+	# The literals go first: a macro's definition is not an entry, but the
+	# `#define` inside a string is not a definition either.
+	return "c", C_DEFINE.sub("", C_INERT.sub('""', text)), lines
+
+
+@dataclass
+class LogReport:
+	"""What `logs` found, and over how much."""
+	silent: list[tuple[int, Path]]
+	modules: int
+	unread: list[Path]
+	dead_calls: list[str]
+	dead_none: list[str]
+
+
+def log_report(root: Path, files: list[Path], cfg: Config) -> LogReport:
+	"""Find the modules in which none of the tree's log calls appears.
+
+	Asked for by the holder, 2026-12-16. fuzznet logged every store and
+	decision while that was fresh, and the five modules that grew most
+	afterwards, 39,000 lines, hold no entry: its own gate checks the entries
+	that exist, and nothing can see code with none. A report and not a
+	violation, because whether a module decides anything worth an entry is
+	the tree's judgement, which it records in `log_none`.
+	"""
+	calls = {name: log_call_patterns(name) for name in cfg["log_calls"]}
+	live: set[str] = set()
+	used: set[str] = set()
+	report = LogReport([], 0, [], [], [])
+	for path in files:
+		if path.suffix in NOT_MODULES or not wants_indent(path, cfg):
+			continue
+		rel = path.relative_to(root)
+		exempt = {e for e in cfg["log_none"] if named(rel, e)}
+		used |= exempt
+		if exempt:
+			continue
+		scan = log_scan(path)
+		if scan is None:
+			report.unread.append(rel)
+			continue
+		style, code, lines = scan
+		if not code.strip():
+			continue
+		report.modules += 1
+		found = {n for n, rx in calls.items() if rx[style].search(code)}
+		live |= found
+		if not found:
+			report.silent.append((lines, rel))
+	report.silent.sort(key=lambda row: (-row[0], row[1]))
+	# A name that matches nothing is a rename the config missed, and reads
+	# exactly like a tree that stopped logging.
+	report.dead_calls = [n for n in calls if n not in live]
+	report.dead_none = [e for e in cfg["log_none"] if e not in used]
+	return report
+
+
+def show_logs(root: Path, files: list[Path], cfg: Config) -> int:
+	"""`logs`: the silent modules, longest first. Exit 0 whatever it finds."""
+	if not cfg["log_calls"]:
+		print("style-gate: log_calls in .style-gate.toml names nothing, so "
+		      "which modules log cannot be said here")
+		return 0
+	report = log_report(root, files, cfg)
+	for lines, rel in report.silent:
+		print(f"{lines}\t{rel}")
+	for name in report.dead_calls:
+		print(f"style-gate: log_calls: {name} is called in no module")
+	for entry in report.dead_none:
+		print(f"style-gate: log_none: {entry} names no module")
+	for rel in report.unread:
+		print(f"style-gate: {rel} could not be read")
+	total = sum(lines for lines, _ in report.silent)
+	print(f"style-gate: {len(report.silent)} of {report.modules} module(s) "
+	      f"hold no log entry, {total} line(s); a report, not a violation")
+	return 0
+
+
 # ----------------------------------------------------------------- main
 
 def lookup(mode: str, root: Path, cfg: Config, words: list[str]) -> int:
@@ -2810,7 +2942,7 @@ def lookup(mode: str, root: Path, cfg: Config, words: list[str]) -> int:
 
 def resolve(argv: list[str]) -> tuple[str, Path, list[Path]]:
 	mode = argv[0] if argv else "check"
-	if mode not in ("check", "fix", "list", "docs", "index", "cites"):
+	if mode not in ("check", "fix", "list", "docs", "index", "cites", "logs"):
 		print(__doc__, file=sys.stderr)
 		raise SystemExit(2)
 	rest = argv[1:]
@@ -2843,6 +2975,9 @@ def main(argv: list[str]) -> int:
 		files, raw = explicit, 0
 	else:
 		files, raw, left_out = discover(root, cfg)
+
+	if mode == "logs":
+		return show_logs(root, files, cfg)
 
 	if mode == "docs":
 		counts: dict[str, int] = {}
@@ -2978,6 +3113,12 @@ def main(argv: list[str]) -> int:
 		note += (f"; {sum(left_out.values())} file(s) not checked, their "
 		         f"suffix ({' '.join(sorted(left_out))}) shipped but left "
 		         f"out of this tree's indent_suffixes and text_suffixes")
+	if cfg["log_calls"] and not explicit:
+		# One clause where every run sees it: a report that has to be asked
+		# for is one nobody asks for.
+		logs = log_report(root, files, cfg)
+		note += (f"; {len(logs.silent)} of {logs.modules} module(s) hold no "
+		         f"log entry (`logs` lists them)")
 	print(f"style-gate: {len(files)} file(s) pass: whitespace and "
 	      f"indentation{note}")
 	return 0

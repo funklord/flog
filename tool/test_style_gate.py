@@ -2375,6 +2375,86 @@ class DecisionsAndCitations(unittest.TestCase):
 		self.assertIn("1 of 2 citation(s)", out)
 
 
+class LogEntries(unittest.TestCase):
+	"""`logs` reports the modules holding no log entry (holder, 2026-12-16):
+	fuzznet's five newest modules held none in 39,000 lines, and a check over
+	the entries that exist could not see it."""
+
+	def run_gate(self, files: dict[str, str], *args: str) -> tuple[int, str]:
+		with tempfile.TemporaryDirectory() as tmp:
+			for name, text in files.items():
+				path = Path(tmp) / name
+				path.parent.mkdir(parents=True, exist_ok=True)
+				path.write_text(text, encoding="utf-8")
+			r = subprocess.run([sys.executable, sg.__file__, *args,
+			                    "--root", tmp], capture_output=True,
+			                   text=True, timeout=60)
+			return r.returncode, r.stdout + r.stderr
+
+	def silent(self, files: dict[str, str], config: str) -> list[str]:
+		rc, out = self.run_gate({".style-gate.toml": config, **files}, "logs")
+		self.assertEqual(rc, 0, out)
+		return [l.split("\t")[1] for l in out.splitlines() if "\t" in l]
+
+	def test_each_language_and_longest_first(self) -> None:
+		files = {
+			"a.c": 'void f(void) { STORE_LOG(l, "s", W, "x"); }\n',
+			"b.c": "int g;\n",
+			"c.c": "int g;\nint h;\nint i;\n",
+			"d.py": 'self.log.warning("x")\n',
+			"e.py": "x = 1\n",
+			"f.sh": 'say "x"\n',
+			"g.sh": "echo x\n",
+			"tool": "#!/usr/bin/env python3\nlog.warning('x')\n",
+			"h.h": "int declared;\n",
+		}
+		self.assertEqual(
+			self.silent(files, 'log_calls = ["*_LOG", "log.warning", "say"]\n'),
+			["c.c", "b.c", "e.py", "g.sh"])
+
+	def test_a_name_that_is_not_a_call_is_not_an_entry(self) -> None:
+		files = {
+			"comment.c": "/* LOG(x) */\n// LOG(y)\nint a;\n",
+			"string.c": 'const char *s = "LOG(x)";\n',
+			"define.c": "#define LOG(x) \\\n\tLOG(y)\nint a;\n",
+			"longer.c": "void f(void) { CATALOG(1); }\n",
+			"url.c": 'char *u = "http://x"; void f(void) { LOG(1); }\n',
+			"doc.py": '"""LOG(x)"""\n# LOG(y)\ndef LOG(z):\n\tpass\n',
+			"def.sh": "# LOG x\nLOG() {\n\t:\n}\n",
+		}
+		self.assertEqual(
+			sorted(self.silent(files, 'log_calls = ["LOG"]\n')),
+			["comment.c", "def.sh", "define.c", "doc.py", "longer.c",
+			 "string.c"])
+
+	def test_exempt_modules_are_left_out_and_stale_names_are_said(self) -> None:
+		files = {".style-gate.toml": 'log_calls = ["LOG", "OLD_LOG"]\n'
+		                             'log_none = ["test/*", "gone.c"]\n',
+		         "a.c": "void f(void) { LOG(1); }\n",
+		         "test/t.c": "int a;\n"}
+		rc, out = self.run_gate(files, "logs")
+		self.assertEqual(rc, 0, out)
+		self.assertIn("0 of 1 module(s)", out)
+		self.assertIn("OLD_LOG is called in no module", out)
+		self.assertIn("gone.c names no module", out)
+		self.assertNotIn("test/*", out)
+
+	def test_a_tree_that_names_no_calls_is_told_so(self) -> None:
+		rc, out = self.run_gate({"a.c": "int a;\n"}, "logs")
+		self.assertEqual(rc, 0, out)
+		self.assertIn("cannot be said", out)
+		self.assertNotIn("a.c", out)
+
+	def test_check_carries_the_count_and_still_passes(self) -> None:
+		files = {"a.c": "int a;\n"}
+		rc, out = self.run_gate(files, "check")
+		self.assertNotIn("log entry", out)
+		files[".style-gate.toml"] = 'log_calls = ["LOG"]\n'
+		rc, out = self.run_gate(files, "check")
+		self.assertEqual(rc, 0, out)
+		self.assertIn("1 of 1 module(s) hold no log entry", out)
+
+
 class GateCarriesNoCitation(unittest.TestCase):
 	"""The gate and this suite travel into every tree, so a literal
 	citation in either would be a citation of that tree's document --
