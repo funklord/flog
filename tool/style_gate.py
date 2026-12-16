@@ -52,6 +52,7 @@ from __future__ import annotations
 import ast
 import io
 import fnmatch
+import functools
 import re
 import subprocess
 import sys
@@ -909,6 +910,8 @@ def c_ascii_problems(text: str, where: Path) -> list[Problem] | None:
 	return problems
 
 
+# The checker and the converter each ask this of the same file in turn.
+@functools.lru_cache(maxsize=1)
 def python_literal_lines(text: str) -> frozenset[int]:
 	"""Rows inside multi-line Python string literals.
 
@@ -2069,7 +2072,12 @@ def fixed_text(path: Path, src: str, cfg: Config,
 		except (tokenize.TokenError, SyntaxError, IndentationError) as exc:
 			return src, f"does not tokenise ({exc.__class__.__name__})"
 		try:
-			if ast.dump(ast.parse(src)) != ast.dump(ast.parse(dst)):
+			# Parsed whatever happens, since a file that does not parse is a
+			# finding. The proof is only owed where something was rewritten:
+			# over a conforming tree it was half the run, spent comparing
+			# each file with itself.
+			tree = ast.parse(src)
+			if dst != src and ast.dump(tree) != ast.dump(ast.parse(dst)):
 				return src, "AST would change (tool bug)"
 		except SyntaxError as exc:
 			return src, f"does not parse ({exc})"
@@ -2096,7 +2104,7 @@ def fixed_text(path: Path, src: str, cfg: Config,
 			if short is not None:
 				short.clear()
 			dst = convert_c(src, width, dual, short, learned)
-		if expand(dst, width) != expand(src, width):
+		if dst != src and expand(dst, width) != expand(src, width):
 			return src, "conversion would change content (tool bug)"
 		return dst, None
 	return src, None
