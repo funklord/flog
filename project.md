@@ -39,7 +39,7 @@ logs), configured at build time in `config.h`.
 | file | what |
 |---|---|
 | `flog.h`, `flog.c` | the log (`flog_t`), entries (`flog_msg_t`), levels, the accept mask, the sublog tree, emit (`flog_print`, `flog_printf`) |
-| `flog_msg_id.h`, `.c` | message IDs, with optional strings; errno values below 8000 |
+| `flog_msg_id.h`, `.c` | message IDs, with optional strings; errno values below `FLOG_CONFIG_MSG_ID_FIRST` (8000) |
 | `flog_string.h`, `.c` | formatting without an allocator |
 | `flog_output_stdio.*`, `flog_output_file.*` | the two outputs, each a separate unit the consumer links or not |
 | `test_pool.c` | the assertions (`make check`) |
@@ -216,6 +216,12 @@ reconnecting or reshuffling a chain is connecting and disconnecting.
   - **a message starts with no ID and gains a symbol later** (holder);
   - **dense numbers, not hashes**: an ID may be eight bits (holder); a
     library owns a range;
+  - **a constrained build drops the errno range** (2026-12-17, on tolk's
+    question): `FLOG_CONFIG_MSG_ID_FIRST` is the lowest ID, 8000 by
+    default and 1 in `config_avr.h`, where the old fixed 8000 left no
+    eight-bit ID to anybody. Rejected: errno in a field of its own, which
+    costs every entry a field and changes every call that passes errno as
+    the ID. An ID is decoded against its build, which says which it is;
   - **the ID names the message, not message and subsystem** (holder), as
     `FLOG_MSG_CANNOT_OPEN_FILE` already does;
   - **an ID and a string together** (holder): `flog_msg_t`'s `msg_id`

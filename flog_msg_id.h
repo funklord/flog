@@ -28,9 +28,16 @@
 extern "C" {
 #endif
 
-//! Amount of msg_id entries reserved for passing errno values
-//! @todo make configurable, move out
-#define FLOG_MSG_ID_AMOUNT_RESERVED_FOR_ERRNO 8000
+//! The lowest message ID; a msg_id below it is an errno value. See config.h.
+#ifndef FLOG_CONFIG_MSG_ID_FIRST
+#define FLOG_CONFIG_MSG_ID_FIRST 8000
+#endif
+#if FLOG_CONFIG_MSG_ID_FIRST < 1
+#error FLOG_CONFIG_MSG_ID_FIRST must be at least 1: a msg_id of 0 means none
+#endif
+
+//! Amount of msg_id entries reserved for passing errno values, 0 included
+#define FLOG_MSG_ID_AMOUNT_RESERVED_FOR_ERRNO FLOG_CONFIG_MSG_ID_FIRST
 
 
 //! Built in message ids, these are used internally by flog
@@ -93,7 +100,12 @@ typedef enum {
 	FLOG_MSG_NONE = 0,
 	FLOG_MSG_ID_LOWERBOUND = (FLOG_MSG_ID_AMOUNT_RESERVED_FOR_ERRNO-1),
 	FLOG_MSG_IDS
-	FLOG_MSG_ID_AMOUNT
+	FLOG_MSG_ID_AMOUNT,
+	//! The widest ID the standard record carries (u16). It makes every ID a
+	//! program numbers for itself a value of this enum: C++ leaves a cast
+	//! past the enumerators' bits undefined, and with a low
+	//! FLOG_CONFIG_MSG_ID_FIRST those end at 7.
+	FLOG_MSG_ID_UPPERBOUND = 0xffff
 } flog_msg_id_t;
 #undef X
 

@@ -64,6 +64,11 @@ test_pool: $(LIB) $(HEADER) test_pool.o
 test_queue: $(LIB) $(HEADER) test_queue.o
 	$(CC) $(LDFLAGS) test_queue.o $(LIB) -lpthread -o $@
 
+#! Message IDs from 1, with no errno range, so they fit in eight bits. Built
+#! from the sources: the library's objects have the range.
+test_small_ids: test_small_ids.c $(SRC) $(HEADER)
+	$(CC) $(CFLAGS) -DFLOG_CONFIG_MSG_ID_FIRST=1 test_small_ids.c $(SRC) -o $@
+
 #! The C library from C++: every header included, linked.
 test_from_cpp: $(LIB) $(HEADER) test_from_cpp.cpp
 	$(CXX) $(CXXFLAGS) -I. test_from_cpp.cpp $(LIB) -o $@
@@ -141,8 +146,9 @@ test_compiled_out_info: test_compiled_out_info.o $(LIB)
 
 #! Runs the assertions. `test` is the demonstration program and prints for a
 #! person to read; this returns non-zero when something is wrong.
-check: test_pool test_queue test_from_cpp cpp/test_cpp test_compiled_out_none test_compiled_out_info check-avr check-qt check-py check-pil check-readme check-record
+check: test_pool test_queue test_small_ids test_from_cpp cpp/test_cpp test_compiled_out_none test_compiled_out_info check-avr check-qt check-py check-pil check-readme check-record
 	./test_pool
+	./test_small_ids
 	./test_from_cpp
 	./cpp/test_cpp
 	timeout 120 ./test_queue

@@ -166,6 +166,14 @@
 #define FLOG_CONFIG_ERRNO_STRINGS
 
 
+//! @def FLOG_CONFIG_MSG_ID_FIRST
+//! The lowest message ID (8000 if unset). A msg_id below it is an errno
+//! value, so a program that passes errno leaves it alone. Set to 1, the
+//! errno range is gone: flog's own IDs start at 1 and a program's after
+//! FLOG_MSG_ID_AMOUNT, so that they fit in eight bits.
+//#define FLOG_CONFIG_MSG_ID_FIRST 1
+
+
 //! @def FLOG_CONFIG_OUTPUT_SHOW_MSG_ID
 //! If defined, then output of msg_id messages will print the msg_id
 //! number (be it errno or a flog msg id)

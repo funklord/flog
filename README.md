@@ -221,6 +221,10 @@ output, certified output and embedded targets want IDs.
   numbers each `flog_print`/`flog_printf` call and writes the header that
   defines them. Give it `--first 9000`: an ID below 8000 is read as an
   `errno` value, and flog's own follow from 8000.
+- **For IDs of eight bits**, as a small part wants, set
+  `FLOG_CONFIG_MSG_ID_FIRST` to `1`. There is then no `errno` range: flog's
+  own IDs start at 1, and a program's may start at `FLOG_MSG_ID_AMOUNT`
+  (`--first 32` leaves room). `config_avr.h` does this.
 
 ## Translation
 

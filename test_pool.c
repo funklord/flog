@@ -443,6 +443,12 @@ static void test_an_unknown_message_id_is_its_number(void)
 	char buf[32];
 	CHECK(flog_get_str_msg_id(buf,sizeof(buf),(flog_msg_id_t)9000)>=0);
 	CHECK(strcmp(buf,"(9000)")==0);
+	//! Below the IDs is errno's range, unless a build drops it
+	//! (test_small_ids.c).
+	CHECK(flog_get_str_msg_id(buf,sizeof(buf),(flog_msg_id_t)2)>=0);
+	CHECK(strncmp(buf,"(2) ",4)==0 && strstr(buf,"ssertion")==NULL);
+	CHECK(flog_get_str_msg_id(buf,sizeof(buf),FLOG_MSG_MARK)>=0);
+	CHECK(strcmp(buf,"(8000) Mark")==0);
 }
 
 

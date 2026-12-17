@@ -8,7 +8,8 @@
 //! avr-libc), source location (its strings cost flash), the file and stdio
 //! outputs (a part logs through its own output function, as hal9001's
 //! log_putc), and the message ID strings (embedded targets prefer IDs,
-//! decoded by the receiver). Sizes are small, every one a bound.
+//! decoded by the receiver), and the errno range below the message IDs: a
+//! part has no errno to pass, and IDs from 1 fit in eight bits. Sizes are small, every one a bound.
 
 #define FLOG_CONFIG_MSG_TYPE_ENUM_API
 #define FLOG_CONFIG_ALLOW_NULL_MESSAGES
@@ -20,3 +21,4 @@
 #define FLOG_CONFIG_STR_MAX 96
 #define FLOG_CONFIG_ABORT_ON_ASSERT
 #define FLOG_CONFIG_STRING_OUTPUT
+#define FLOG_CONFIG_MSG_ID_FIRST 1

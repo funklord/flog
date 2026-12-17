@@ -8,6 +8,7 @@ __pycache__/
 test_compiled_out_none
 test_compiled_out_info
 test_queue
+test_small_ids
 avr-check/
 test_from_cpp
 libflogpp.a

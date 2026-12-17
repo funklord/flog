@@ -143,17 +143,17 @@ int flog_get_str_msg_id(char *buf, size_t cap, const flog_msg_id_t msg_id)
 		//! shown as its number: the table was indexed unchecked, and 9000
 		//! read past its end (review, 2026-12-15).
 		if(msg_id>=FLOG_MSG_ID_AMOUNT) {
-			sb_add(buf,cap,&len,"(%d)", msg_id);
+			sb_add(buf,cap,&len,"(%u)", (unsigned)msg_id);
 			return((int)len);
 		}
 		//! @todo we need to run toupper() on the first char of the message (maybe another function?)
 #ifdef FLOG_CONFIG_OUTPUT_SHOW_MSG_ID
-		sb_add(buf,cap,&len,"(%d) %s", msg_id, flog_msg_id_str[msg_id-FLOG_MSG_ID_AMOUNT_RESERVED_FOR_ERRNO]);
+		sb_add(buf,cap,&len,"(%u) %s", (unsigned)msg_id, flog_msg_id_str[msg_id-FLOG_MSG_ID_AMOUNT_RESERVED_FOR_ERRNO]);
 #else //FLOG_CONFIG_OUTPUT_SHOW_MSG_ID
 		sb_add(buf,cap,&len,"%s", flog_msg_id_str[msg_id-FLOG_MSG_ID_AMOUNT_RESERVED_FOR_ERRNO]);
 #endif //FLOG_CONFIG_OUTPUT_SHOW_MSG_ID
 #else //FLOG_CONFIG_MSG_ID_STRINGS
-		sb_add(buf,cap,&len,"%d", msg_id);
+		sb_add(buf,cap,&len,"%u", (unsigned)msg_id);
 #endif //FLOG_CONFIG_MSG_ID_STRINGS
 	} else {
 		//! @todo make thread safe with strerror_r()
