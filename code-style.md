@@ -83,7 +83,8 @@ the viewer decides.
 
 ```c
 int thing_do(thing_t *thing, const char *name, size_t name_len,
-              uint8_t *out, size_t out_cap) {
+              uint8_t *out, size_t out_cap)
+{
 >---if (!thing) return ERR_MALFORMED;
 >---return thing_write(thing, name, name_len, out, out_cap,
 >---                    THING_DEFAULT_FLAGS);
@@ -95,6 +96,20 @@ int thing_do(thing_t *thing, const char *name, size_t name_len,
 Never mix tabs and spaces *within* the indent itself. Tabs come first and
 spaces after; the reverse, or an alternation, breaks at a different tab
 width -- and in Python it is a syntax error.
+
+### Braces
+
+**An opening brace goes on the line of what it opens** (holder,
+2026-12-17): `if (a) {`, `} else {`, `for (...) {`, also where the condition
+runs over several lines. A `{` alone on a line is for what has no line to
+put it on: a bare block, a row of a table.
+
+**A function definition's is preferred on a line of its own**, and that is a
+preference: a tree that writes it on the signature's line may go on doing so,
+and no tree is converted for it. Keep to one form within a tree.
+
+The gate refuses the first, under `if`, `else`, `for`, `while`, `do`,
+`switch`, `try` and `catch`, in C, C++ and Java. It does not judge functions.
 
 ### Settled exceptions
 
