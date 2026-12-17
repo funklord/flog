@@ -97,8 +97,7 @@ int flog_get_str_msg_type(char *buf, size_t cap, const flog_msg_type_t type)
 		return(-1);
 	const char *s=NULL;
 	buf[0]='\0';
-	switch(type)
-	{
+	switch(type) {
 		case FLOG_CRITICAL:  s="Critical";   break;
 		case FLOG_ERROR:     s="Error";      break;
 		case FLOG_WARNING:   s="Warning";    break;
