@@ -1278,6 +1278,52 @@ def check_text(text: str, where: Path, indent: bool = True,
 	return problems
 
 
+#: What opens a block on its own line's end, with a head in parentheses or
+#: with none. A macro that looks like a loop is not here: what it expands to
+#: is not known.
+BRACE_HEADS = frozenset({"if", "for", "while", "switch", "catch", "constexpr"})
+BRACE_WORDS = frozenset({"else", "do", "try"})
+LONE_BRACE = re.compile(r"^[ \t]*\{[ \t]*$", re.M)
+NOT_CODE = re.compile(r'''(?<!\w)(?:u8|[uUL])?R"([^(\s]{0,16})\(.*?\)\1"|//[^\n]*|/\*.*?\*/|'''
+                      r""""(?:\\.|[^"\\\n])*"|(?<!\w)'(?:\\.|[^'\\\n])*'""", re.S)
+
+
+def lone_brace_problems(text: str, where: Path) -> list[Problem]:
+	"""An opening brace alone on the line under an `if`, `else` or loop.
+
+	code-style.md, *Braces*. Only what is certain: a function's brace may
+	stand alone, a bare block's and a table row's must, and one under an
+	`#endif` may belong to either of two heads."""
+	if not LONE_BRACE.search(text):
+		return []
+	code = NOT_CODE.sub(lambda m: re.sub(r"[^\n]", " ", m.group()), text)
+	problems: list[Problem] = []
+	for brace in LONE_BRACE.finditer(code):
+		end = len(code[:brace.start()].rstrip())
+		if code[code.rfind("\n", 0, end) + 1:end].lstrip().startswith("#"):
+			continue
+		heads = BRACE_WORDS
+		if code[end - 1:end] == ")":
+			heads, depth = BRACE_HEADS, 0
+			while end > 0:
+				end -= 1
+				depth += {")": 1, "(": -1}.get(code[end], 0)
+				if depth == 0:
+					break
+		word = re.search(r"(?<![\w.])(\w+)\s*$", code[max(0, end - 40):end])
+		if word and word.group(1) in heads:
+			# C has functions named catch; a clause follows a block.
+			if word.group(1) == "catch" and not code[:end].rstrip()[:-5] \
+					.rstrip().endswith("}"):
+				continue
+			at = text.index("{", brace.start())
+			problems.append(Problem(where, text.count("\n", 0, at) + 1,
+			                        at - text.rfind("\n", 0, at),
+			                        "opening brace alone; it goes on the line "
+			                        f"of its `{word.group(1)}`"))
+	return problems
+
+
 def check_file(path: Path, root: Path, cfg: Config) -> list[Problem]:
 	rel      = path.relative_to(root)
 	problems = []
@@ -1361,6 +1407,8 @@ def check_file(path: Path, root: Path, cfg: Config) -> list[Problem]:
 		skip = shell_literal_lines(text)
 	else:
 		skip = frozenset()
+	if path.suffix in C_SUFFIXES or path.suffix == ".java":
+		problems.extend(lone_brace_problems(text, rel))
 	governed = wants_indent(path, cfg) and not tab_exempt(rel, cfg)
 	problems.extend(check_text(text, rel, governed, skip,
 	                           heuristic=wants_column_heuristic(path)))

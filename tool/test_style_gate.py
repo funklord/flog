@@ -2455,6 +2455,48 @@ class LogEntries(unittest.TestCase):
 		self.assertIn("1 of 1 module(s) hold no log entry", out)
 
 
+class LoneBrace(unittest.TestCase):
+	"""The holder, 2026-12-17: "dislike lonesome { on a line". Some 80,400
+	control braces in the trees were on their head's line and about 20 not,
+	with nothing written down."""
+
+	def lines(self, source: str) -> list[int]:
+		return [p.line for p in sg.lone_brace_problems(source, Path("x.cpp"))]
+
+	def test_under_each_head(self) -> None:
+		for head in ("if (a)", "if constexpr (a)", "for (;;)", "while (f(a))",
+		             "switch (a)", "else", "} else", "do", "try",
+		             "} catch (...)", "if (a &&\n\t    (b || c))",
+		             "if (a) // why", "if (a) /* ) */"):
+			with self.subTest(head=head):
+				source = f"void f() {{\n\t{head}\n\t{{\n\t}}\n}}\n"
+				self.assertEqual(self.lines(source), [3 + head.count("\n")])
+
+	def test_what_may_stand_alone(self) -> None:
+		for source in ("int f(void)\n{\n}\n", "struct a\n{\n};\n",
+		               "void f() {\n\tg();\n\t{\n\t}\n}\n",
+		               "int a[][1] = {\n\t{\n\t1 },\n};\n",
+		               "case 1:\n\t{\n\t}\n",
+		               "static void catch(int s)\n{\n}\n",
+		               "\tdo_if(a)\n\t{\n\t}\n",
+		               "\tx.if_(a)\n\t{\n\t}\n",
+		               "\twhile (a);\n\t{\n\t}\n",
+		               "#if A\n\tif (a)\n#else\n\tif (b)\n#endif\n\t{\n\t}\n",
+		               "if (a) {\n}\n",
+		               "/*\nif (a)\n{\n*/\n",
+		               "auto s = R\"(\nif (a)\n{\n)\";\n"):
+			with self.subTest(source=source):
+				self.assertEqual(self.lines(source), [])
+
+	def test_the_gate_asks(self) -> None:
+		with tempfile.TemporaryDirectory() as held:
+			path = Path(held) / "x.c"
+			path.write_text("int f(int a)\n{\n\tif (a)\n\t{\n\t\ta = 0;\n\t}\n"
+			                "\treturn a;\n}\n")
+			found = sg.check_file(path, Path(held), dict(sg.DEFAULTS))
+			self.assertEqual([(p.line, p.col) for p in found], [(4, 2)])
+
+
 class GateCarriesNoCitation(unittest.TestCase):
 	"""The gate and this suite travel into every tree, so a literal
 	citation in either would be a citation of that tree's document --
