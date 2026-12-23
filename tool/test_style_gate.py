@@ -972,6 +972,22 @@ class PythonStructuralDepth(unittest.TestCase):
 			"def f(a, b):\n\treturn g(a,\n\t\t\t     b)\n"), 0)
 
 
+class JavaIsGated(unittest.TestCase):
+	"""Until 2026-12-23 no Java was read unless a tree named the suffix, and
+	one did: the brace rule for Java had nothing to look at."""
+
+	GOOD = ("class A {\n\t/**\n\t * Doc.\n\t */\n\tint a = f(1,\n\t          2);\n"
+	        "\tvoid g() {\n\t\tif (a) {\n\t\t\th();\n\t\t}\n\t}\n}\n")
+
+	def test_tabs_and_braces_are_judged_and_good_java_passes(self) -> None:
+		config = "floor = 0\n"
+		self.assertEqual(gate_rc({"A.java": self.GOOD}, config), 0)
+		spaces = self.GOOD.replace("\tvoid", "    void")
+		self.assertNotEqual(gate_rc({"A.java": spaces}, config), 0)
+		brace = self.GOOD.replace("if (a) {", "if (a)\n\t\t{")
+		self.assertNotEqual(gate_rc({"A.java": brace}, config), 0)
+
+
 class ShellIsGated(unittest.TestCase):
 	"""`.sh` was in no suffix list while a suffixless shell script was.
 

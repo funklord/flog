@@ -157,8 +157,11 @@ DEFAULTS: Config = {
 	# change -- heredoc bodies and multi-line quoted strings -- is skipped
 	# by shell_literal_lines, and a script that must stay short or that
 	# nobody reads is named in `tab_exempt`.
+	#
+	# `.java` since 2026-12-23: ten trees held 73 files of it, and the brace
+	# rule written for Java never saw one outside hydra, which named it.
 	"indent_suffixes": [".c", ".h", ".cpp", ".hpp", ".cc", ".hh", ".py",
-	                    ".situ", ".ebnf", ".lua", ".rs", ".sh"],
+	                    ".situ", ".ebnf", ".lua", ".rs", ".sh", ".java"],
 	"indent_names": [],
 
 	# Files that get the text checks (trailing space, final newline, and
