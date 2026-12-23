@@ -2293,6 +2293,65 @@ class DecisionsAndCitations(unittest.TestCase):
 		self.assertIn("settled with no date", out)
 		self.assertIn("not 'decided'", out)
 
+	def test_a_block_that_is_not_right_under_its_heading_counts(self) -> None:
+		"""22 real ones were dropped in silence until 2026-12-23."""
+		late = {
+			"after prose": "Prose first.\n\nStatus:  open\nDecides: k\n",
+			"wrapped": "Status:  open, until somebody\n         has measured it\nDecides: k\n",
+			"bold": "**The point** {#the-point}\n\nStatus:  open\nDecides: k\n",
+		}
+		settled = self.decision("Settled", "settled 2026-11-10", "k")
+		for name, body in late.items():
+			with self.subTest(name):
+				rc, out = self.tree({DOC: f"## A\n\n{body}\nMore.\n\n{settled}"})
+				self.assertEqual(rc, 1, out)
+				self.assertIn("`k` is open here and settled", out)
+
+	def test_two_blocks_in_one_section_are_two_decisions(self) -> None:
+		doc = ("## A\n\nStatus:  settled 2026-11-10\nDecides: j\n\nProse.\n\n"
+		       "Status:  settled 2026-11-11\nDecides: k\n\nMore.\n\n")
+		rc, out = self.tree({DOC: doc})
+		self.assertEqual(rc, 0, out)
+		self.assertIn("2 decision(s)", out)
+		rc, out = self.tree({DOC: doc + self.decision("B", "open", "k")})
+		self.assertEqual(rc, 1, out)
+
+	def test_prose_that_opens_with_the_word_is_no_block(self) -> None:
+		rc, out = self.tree({DOC: "## A\n\nProse.\n\nStatus: it runs, mostly.\n\n"
+		                          "```\nStatus:  open\nDecides: k\n```\n"})
+		self.assertEqual(rc, 0, out)
+		self.assertIn("0 decision(s)", out)
+
+	def test_each_key_of_a_list_is_a_key(self) -> None:
+		doc = (self.decision("A", "open", "finger, held-buttons")
+		       + self.decision("B", "settled 2026-11-10", "held-buttons"))
+		rc, out = self.tree({DOC: doc})
+		self.assertEqual(rc, 1, out)
+		self.assertIn("`held-buttons` is open here", out)
+		rc, out = self.tree({DOC: doc}, "index", "held-buttons")
+		self.assertIn("2 of 2", out)
+
+	def test_a_wrapped_citation_is_no_heading(self) -> None:
+		doc = "# T\n\n## 1. A\n\nsee\n#12 and\n\nsee\n#12 again\n\n## 1. B\n\nx\n"
+		rc, out = self.tree({DOC: doc})
+		self.assertEqual(rc, 1, out)
+		self.assertIn("section 1 repeats", out)
+		self.assertNotIn("section 12", out)
+
+	def test_a_script_called_build_is_gated(self) -> None:
+		bad = "#!/bin/sh\nif true; then\n    echo x\nfi\n"
+		files = {".style-gate.toml": "floor = 0\n", "package/x/build": bad,
+		         "build/y": bad, "a.c": "int a;\n"}
+		rc, out = self.tree(files, "check")
+		self.assertEqual(rc, 1, out)
+		self.assertIn("package/x/build", out)
+		self.assertNotIn("build/y", out)
+
+	def test_a_digit_separator_opens_no_literal(self) -> None:
+		rows = "int t[][1] = {\n\t{ 1'000 },\n\t{ 2'000 },\n};\nchar c = u8'x';\nint f(void)\n{\n\treturn 1;\n}\n"
+		rc, out = self.tree({".style-gate.toml": "floor = 0\n", "a.cpp": rows}, "check")
+		self.assertEqual(rc, 0, out)
+
 	def test_a_document_without_the_shapes_is_untouched(self) -> None:
 		"""Opt-in: fmake carries a top-level `Status:` line with no
 		`Decides:`, and nothing in any tree used these shapes when they

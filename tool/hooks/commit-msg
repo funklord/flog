@@ -55,14 +55,19 @@ body=$(sed -e '/^#.*>8/,$d' -e '/^#/d' -e '/[^[:space:]]/,$!d' "$msg")
 #    Prose is read with its lines joined, so a credit wrapped across a line
 #    break is still one sentence. What passes is the vendor named as a
 #    subject: a provider, a path, a command, a model identifier.
-GEN='(claude|anthropic|copilot|chatgpt|gpt(-?[0-9][a-z0-9.]*)?|gemini|llm|ai|openai)'
+# A bare `gpt` is a partition table, and what is generated FROM a vendor's
+# schema is not credited to it: both were refused until 2026-12-23.
+GEN='(claude|anthropic|copilot|chatgpt|gpt-?[0-9][a-z0-9.]*|gemini|llm|ai|openai)'
 VERB='(generated|written|authored|co-authored|coauthored|created|produced|assisted|drafted|developed|coded|made|composed)'
-CREDIT="\\b${VERB}[[:space:]]+(with|by|using|via|through|from)[[:space:]]+(the[[:space:]]+help[[:space:]]+of[[:space:]]+)?([^[:space:]]+[[:space:]]+){0,2}${GEN}\\b|\\bwith[[:space:]]+the[[:space:]]+help[[:space:]]+of[[:space:]]+([^[:space:]]+[[:space:]]+){0,2}${GEN}\\b|\\b${GEN}[[:space:]]+(wrote|generated|authored|drafted|produced|created|coded)\\b|\\bgenerated with|noreply@anthropic"
+CREDIT="\\b${VERB}[[:space:]]+(with|by|using|via|through)[[:space:]]+(the[[:space:]]+help[[:space:]]+of[[:space:]]+)?([^[:space:]]+[[:space:]]+){0,2}${GEN}\\b|\\bwith[[:space:]]+the[[:space:]]+help[[:space:]]+of[[:space:]]+([^[:space:]]+[[:space:]]+){0,2}${GEN}\\b|\\b${GEN}[[:space:]]+(wrote|generated|authored|drafted|produced|created|coded)\\b|\\bgenerated with|noreply@anthropic"
 
-if grep -qiE "^[[:space:]]*[a-z-]+-by[[:space:]]*:.*\\b${GEN}\\b" "$msg" \
+# The address is dropped from the first question: `<jo@example.ai>` names a
+# registry, and the vendor's own noreply address is refused below by itself.
+if sed 's/<[^>]*@[^>]*>//' "$msg" | grep -qiE "^[[:space:]]*[a-z-]+-by[[:space:]]*:.*\\b${GEN}\\b" \
+	|| grep -qiE '^[[:space:]]*claude-session[[:space:]]*:' "$msg" \
 	|| grep -qiE '^[[:space:]]*(assisted-by|generated-by)[[:space:]]*:' "$msg"; then
 	echo "commit-msg: generator attribution trailer. A tool is not an author." >&2
-	grep -inE "^[[:space:]]*(assisted-by|generated-by)[[:space:]]*:|^[[:space:]]*[a-z-]+-by[[:space:]]*:.*\\b${GEN}\\b" "$msg" >&2
+	grep -inE "^[[:space:]]*claude-session[[:space:]]*:|^[[:space:]]*(assisted-by|generated-by)[[:space:]]*:|^[[:space:]]*[a-z-]+-by[[:space:]]*:.*\\b${GEN}\\b" "$msg" >&2
 	exit 1
 fi
 

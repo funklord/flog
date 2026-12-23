@@ -492,9 +492,14 @@ def discover(root: Path, cfg: Config) -> tuple[list[Path], int, dict[str, int]]:
 		except ValueError:
 			continue
 		parts = rel.parts
+		# The shipped names are directories: a tracked script CALLED `build`
+		# is source, and debrepo had three nobody gated (2026-12-23). What a
+		# tree adds itself may name a file.
 		if any(p in SKIP_DIR_NAMES or p in exclude
 		       or any(fnmatch.fnmatchcase(p, g) for g in exclude_globs)
-		       for p in parts):
+		       for p in parts[:-1]) or (
+		       parts[-1] in exclude - set(DEFAULTS["exclude"])
+		       or any(fnmatch.fnmatchcase(parts[-1], g) for g in exclude_globs)):
 			continue
 		if include and not any(rel.as_posix() == i or rel.as_posix().startswith(i + "/")
 		                       for i in include):
@@ -1814,7 +1819,8 @@ def convert_c(text: str, width: int,
 					if linkage_extern:
 						linkage_spec = True
 					state = "string"
-				elif c == "'":
+				elif c == "'" and (not was_ident or was_ident in CHAR_PREFIXES):
+					# After any other word it separates digits: 10'000.
 					state = "char"
 				elif counting and c == "(":
 					paren += 1
@@ -2467,7 +2473,7 @@ def check_docs(root: Path, cfg: Config,
 	numbers: dict[tuple[int, str, str], int] = {}
 	parents: dict[int, str] = {}
 	for number, line in outside_fences(text):
-		if line.startswith("#"):
+		if HEADING_RE.match(line):	# not `#12 ...`, a wrapped citation
 			if line in seen:
 				problems.append(Problem(rel, number, 1,
 					f"heading repeats line {seen[line]}: {line.strip()}"))
@@ -2569,6 +2575,7 @@ def check_docs(root: Path, cfg: Config,
 # A section is DECISION-BEARING when its header block carries `Decides:`,
 # and only those are checked -- absent is not drift, mismatched is.
 
+HEADING_RE = re.compile(r"#{1,6}(?:\s|$)")
 ANCHOR_RE = re.compile(r"\s*\{#([A-Za-z0-9_-]+)\}\s*$")
 HEADER_RE = re.compile(r"^(Status|Decides):\s*(.*?)\s*$")
 STATUS_WORDS = ("open", "settled", "superseded")
@@ -2586,6 +2593,7 @@ class Section:
 	date: str = ""
 	decides: str = ""
 	header_at: int = 0   # line of the Decides: field
+	part: bool = False   # a later header block of the section before it
 	lead: str = ""       # the first sentence of the section's prose
 
 
@@ -2661,7 +2669,63 @@ def doc_sections(text: str) -> list[Section]:
 			paragraph.append(body.strip().lstrip("-* ").strip())
 		section.lead = first_sentence(" ".join(paragraph))
 		sections.append(section)
+		rows = []
+		for later in numbers[pos + 1:]:
+			if HEADING_RE.match(lines[later]):
+				break
+			if later != section.header_at:
+				rows.append((later, lines[later]))
+		blocks = later_blocks(section, rows)
+		if blocks and not section.decides:
+			# The section's own, met late or wrapped: it keeps its anchors.
+			first = blocks.pop(0)
+			section.status, section.date = first.status, first.date
+			section.decides, section.header_at = first.decides, first.header_at
+		sections += blocks
 	return sections
+
+
+def decided_keys(section: Section) -> list[str]:
+	"""The keys a section decides: one, or several with commas between."""
+	return [k for k in re.split(r"\s*,\s*", section.decides) if k]
+
+
+def later_blocks(section: Section, rows: list[tuple[int, str]]) -> list[Section]:
+	"""Header blocks further down a section, each as an entry of its own.
+
+	Until 2026-12-23 only the block right under a heading was read, and 22
+	in five trees -- after a paragraph, under a bold line, below a Status:
+	wrapped onto two lines -- were dropped with nothing said, so that an
+	open question beside a settled one passed. A block opens a paragraph and
+	holds a `Decides:`, or it is prose.
+	"""
+	found: list[Section] = []
+	paragraph: list[tuple[int, str]] = []
+	for number, body in [*rows, (0, "")]:
+		if body.strip():
+			paragraph.append((number, body))
+			continue
+		block, paragraph = paragraph, []
+		if not block or not HEADER_RE.match(block[0][1]):
+			continue
+		part = Section(block[0][0], section.level, section.title, "", "", part=True)
+		status = ""
+		in_status = False
+		for at, row in block:
+			field = HEADER_RE.match(row)
+			if field and field.group(1) == "Decides":
+				part.decides, part.header_at = field.group(2), at
+				in_status = False
+			elif field:
+				status, in_status = field.group(2), True
+			elif in_status:
+				status += " " + row.strip()
+		if part.decides:
+			part.status = (status.split() or [""])[0].lower().rstrip(",;")
+			date = DATE_RE.search(status)
+			part.date = date.group(1) if date else ""
+			found.append(part)
+	return found
 
 
 def decision_problems(sections: list[Section], rel: Path) -> list[Problem]:
@@ -2693,7 +2757,8 @@ def decision_problems(sections: list[Section], rel: Path) -> list[Problem]:
 			problems.append(Problem(rel, s.header_at, 1,
 				f"Decides: {s.decides} is settled with no date; "
 				f"write `Status: settled YYYY-MM-DD`"))
-		by_key.setdefault(s.decides, []).append(s)
+		for key in decided_keys(s):
+			by_key.setdefault(key, []).append(s)
 	for key, group in by_key.items():
 		live = [s for s in group if s.status != "superseded"]
 		settled = [s for s in live if s.status == "settled"]
@@ -2760,7 +2825,7 @@ def citation_problems(root: Path, name: str, text: str,
 	were prose; a fragment can be resolved.
 	"""
 	known = {s.anchor for s in sections if s.anchor}
-	known |= {s.slug for s in sections}
+	known |= {s.slug for s in sections if s.slug}
 	problems: list[Problem] = []
 	rel = Path(name)
 	# Links inside the document to its own sections.
@@ -2796,9 +2861,9 @@ def index_lines(sections: list[Section], which: str) -> list[str]:
 		if which in ("open", "settled", "superseded"):
 			if s.status != which:
 				continue
-		elif which and which != s.decides:
+		elif which and which not in decided_keys(s):
 			continue
-		anchor = f"#{s.anchor or s.slug}"
+		anchor = "-" if s.part else f"#{s.anchor or s.slug}"
 		rows.append(f"{s.line}\t{s.status or '?'}\t{s.date or '-'}\t"
 		            f"{s.decides}\t{anchor}\t{s.title}"
 		            + (f"\n\t{s.lead}" if s.lead else ""))
@@ -3000,7 +3065,7 @@ def lookup(mode: str, root: Path, cfg: Config, words: list[str]) -> int:
 		for row in rows:
 			print(row)
 		print(f"\n{len(rows)} of {decisions} decision-bearing section(s) "
-		      f"in {name} ({len(sections)} heading(s))", file=sys.stderr)
+		      f"in {name} ({sum(not s.part for s in sections)} heading(s))", file=sys.stderr)
 		return 0 if rows else 1
 	if len(words) != 1:
 		print("usage: style_gate.py cites ID", file=sys.stderr)
