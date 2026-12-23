@@ -18,6 +18,7 @@ nothing beyond the standard library and the gate itself.
 """
 from __future__ import annotations
 
+import hashlib
 import os
 import subprocess
 import sys
@@ -550,7 +551,6 @@ class GitDiscovery(unittest.TestCase):
 		self.assertEqual(out.returncode, 0, out.stdout + out.stderr)
 
 
-
 class BracedInitialiser(unittest.TestCase):
 	"""Two indentations are legal under a brace, and the gate accepted one.
 
@@ -659,7 +659,6 @@ class BracedInitialiser(unittest.TestCase):
 			"\t\t(void)x;\n"
 			"\t}\n"
 			"}\n"), 0)
-
 
 
 class LambdaInBracelessBody(unittest.TestCase):
@@ -778,7 +777,6 @@ class LambdaInBracelessBody(unittest.TestCase):
 		self.assertEqual(self.gate(src), 0)
 
 
-
 class UnderIndentation(unittest.TestCase):
 	"""The gate never reported a line with too FEW tabs.
 
@@ -888,7 +886,6 @@ class UnderIndentation(unittest.TestCase):
 			"class X {\npublic:\n\tX();\nvoid f();\n};\n"), 0)
 
 
-
 class PythonStructuralDepth(unittest.TestCase):
 	"""Tab-indented Python got no structural check at all.
 
@@ -973,7 +970,6 @@ class PythonStructuralDepth(unittest.TestCase):
 		"""
 		self.assertEqual(self.gate(
 			"def f(a, b):\n\treturn g(a,\n\t\t\t     b)\n"), 0)
-
 
 
 class ShellIsGated(unittest.TestCase):
@@ -1150,7 +1146,6 @@ class RustIsGated(unittest.TestCase):
 	def test_usage_text_in_a_literal_is_not_a_finding(self) -> None:
 		self.assertEqual(self.gate(
 			'fn main() {\n\tlet h = "usage:\\n    -v  verbose\\n";\n}\n'), 0)
-
 
 
 class RetabColumnArithmetic(unittest.TestCase):
@@ -2215,10 +2210,6 @@ class DocsPathsAreAskedOfTheIndex(unittest.TestCase):
 		self.assertIn("1 path(s)", out)
 
 
-if __name__ == "__main__":
-	unittest.main(verbosity=1)
-
-
 DOC = "project.md"
 # Concatenated: a literal citation in this file would be one in every tree
 # the suite is spread into.
@@ -2567,3 +2558,129 @@ class GateCarriesNoCitation(unittest.TestCase):
 			text = (here / name).read_text(encoding="utf-8")
 			self.assertNotRegex(text, r"project\.md#[A-Za-z0-9_-]",
 			                    name)
+
+
+class LateTests(unittest.TestCase):
+	"""Tests below unittest.main() are never run, and nothing said so."""
+
+	MAIN = 'if __name__ == "__main__":\n\tunittest.main()\n'
+
+	def found(self, text: str) -> list[int]:
+		return [p.line for p in sg.late_test_problems(text, Path("x.py"))]
+
+	def test_a_class_below_main_is_refused(self) -> None:
+		self.assertEqual(self.found(f"x = 1\n\n{self.MAIN}\n\nclass A(B):\n\tpass\n"), [7])
+
+	def test_main_at_the_end_passes(self) -> None:
+		self.assertEqual(self.found(f"class A(B):\n\tpass\n\n\n{self.MAIN}"), [])
+
+	def test_another_main_passes(self) -> None:
+		self.assertEqual(self.found('if __name__ == "__main__":\n\tmain()\n\nclass A:\n\tpass\n'), [])
+
+
+class OncePerMachine(unittest.TestCase):
+	"""run_once(), with the suite itself stood in for."""
+
+	DRIVER = ("import sys, types, unittest\n"
+	          "import test_style_gate as t\n"
+	          "def main(**k):\n"
+	          "\tprint('RAN')\n"
+	          "\tok = not WRONG\n"
+	          "\treturn types.SimpleNamespace(result=types.SimpleNamespace("
+	          "testsRun=1, wasSuccessful=lambda: ok))\n"
+	          "unittest.main = main\n"
+	          "t.run_once()\n")
+
+	def setUp(self) -> None:
+		held = tempfile.TemporaryDirectory()
+		self.addCleanup(held.cleanup)
+		self.base = Path(held.name)
+		here = Path(__file__).resolve().parent
+		gate = (here / "style_gate.py").read_text(encoding="utf-8")
+		if "# Copied from ~/.claude/" not in gate[:200]:
+			first, rest = gate.split("\n", 1)
+			gate = f"{first}\n# Copied from ~/.claude/tool/style_gate.py\n{rest}"
+		(self.base / "style_gate.py").write_text(gate, encoding="utf-8")
+		(self.base / "test_style_gate.py").write_bytes(Path(__file__).read_bytes())
+
+	def ran(self, *args: str, wrong: bool = False, **env: str) -> bool:
+		driver = self.base / "driver.py"
+		driver.write_text(self.DRIVER.replace("WRONG", str(wrong)), encoding="utf-8")
+		r = subprocess.run([sys.executable, str(driver), *args], capture_output=True, text=True,
+		                   timeout=60, env={"PATH": os.environ["PATH"], "HOME": str(self.base),
+		                                    "XDG_CACHE_HOME": str(self.base / "cache"), **env})
+		self.assertEqual(r.returncode, int(wrong), r.stderr)
+		return "RAN" in r.stdout
+
+	def test_the_same_bytes_run_once(self) -> None:
+		self.assertTrue(self.ran())
+		self.assertFalse(self.ran())
+		self.assertTrue(self.ran("LexerModel"))
+		self.assertTrue(self.ran(STYLE_GATE_SUITE="always"))
+
+	def test_a_changed_gate_runs_again(self) -> None:
+		self.assertTrue(self.ran())
+		with (self.base / "style_gate.py").open("a", encoding="utf-8") as f:
+			f.write("# changed\n")
+		self.assertTrue(self.ran())
+
+	def test_a_failure_is_not_remembered(self) -> None:
+		self.assertTrue(self.ran(wrong=True))
+		self.assertTrue(self.ran())
+
+	def test_the_source_always_runs(self) -> None:
+		gate = self.base / "style_gate.py"
+		lines = gate.read_text(encoding="utf-8").split("\n")
+		gate.write_text("\n".join(l for l in lines if not l.startswith("# Copied from")), encoding="utf-8")
+		self.assertTrue(self.ran())
+		self.assertTrue(self.ran())
+
+
+def pass_key() -> str:
+	"""What a pass of this suite depends on, as one word."""
+	here = Path(__file__).resolve().parent
+	git = subprocess.run(["git", "--version"], capture_output=True, text=True).stdout
+	shell = os.path.realpath("/bin/sh")
+	parts = [sys.version.encode(), git.encode(), shell.encode()]
+	for name in ("style_gate.py", "test_style_gate.py", "commit-msg", "hooks/commit-msg"):
+		path = here / name
+		parts.append(path.read_bytes() if path.is_file() else b"")
+	return hashlib.sha256(b"\0".join(hashlib.sha256(p).digest() for p in parts)).hexdigest()
+
+
+def run_once() -> None:
+	"""The suite, once on each machine for the same bytes.
+
+	33 trees carry this file and run it in every check, over the same tool:
+	12 seconds of processor each, 100 on the clock at the load that made
+	(2026-12-23). The source's own tree, a CI container and a named test
+	always run it; so does STYLE_GATE_SUITE=always.
+	"""
+	gate = Path(sg.__file__).read_text(encoding="utf-8")
+	copied = "# Copied from ~/.claude/" in gate[:200]
+	home = Path(os.environ.get("XDG_CACHE_HOME") or Path.home() / ".cache")
+	seen = home / "style-gate-suite"
+	key = ""
+	if copied and len(sys.argv) == 1 and os.environ.get("STYLE_GATE_SUITE") != "always":
+		key = pass_key()
+		try:
+			if key in seen.read_text(encoding="utf-8").split():
+				print(f"style-gate suite: passed on this machine already, for this "
+				      f"very gate ({seen}); STYLE_GATE_SUITE=always runs it")
+				return
+		except (OSError, UnicodeDecodeError):
+			pass
+	done = unittest.main(verbosity=1, exit=False)
+	if not done.result.wasSuccessful() or not done.result.testsRun:
+		raise SystemExit(1)
+	if key and pass_key() == key:
+		try:
+			home.mkdir(parents=True, exist_ok=True)
+			with seen.open("a", encoding="utf-8") as f:
+				f.write(key + "\n")
+		except OSError:
+			pass
+
+
+if __name__ == "__main__":
+	run_once()

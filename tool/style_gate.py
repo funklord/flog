@@ -1329,6 +1329,30 @@ def lone_brace_problems(text: str, where: Path) -> list[Problem]:
 	return problems
 
 
+def late_test_problems(text: str, rel: Path) -> list[Problem]:
+	"""Tests a suite never runs, because they stand after unittest.main().
+
+	Run as a script, unittest.main() runs what is defined so far and exits.
+	This gate's own suite had 29 tests below it for a month, in every tree,
+	all of them reported by nobody as not run (2026-12-23).
+	"""
+	main = None
+	inside = False
+	late = re.compile(r"class \w+|(?:async )?def test")
+	for number, line in enumerate(text.splitlines(), 1):
+		if re.match(r"""if __name__ == ['"]__main__['"]:""", line):
+			inside = True
+		elif line[:1] not in ("", " ", "\t", "#"):
+			inside = False
+			if main and late.match(line):
+				return [Problem(Path(rel), number, 1,
+				                f"never run: unittest.main() at line {main} "
+				                f"ends the script first; move it to the end")]
+		elif inside and "unittest.main(" in line:
+			main = number
+	return []
+
+
 def check_file(path: Path, root: Path, cfg: Config) -> list[Problem]:
 	rel      = path.relative_to(root)
 	problems = []
@@ -1406,6 +1430,7 @@ def check_file(path: Path, root: Path, cfg: Config) -> list[Problem]:
 	# have no fixer, where something is better than nothing.
 	if is_python(path):
 		skip = python_literal_lines(text)
+		problems.extend(late_test_problems(text, rel))
 	elif path.suffix == ".l":
 		skip = picolisp_literal_lines(text)
 	elif is_shell(path):
