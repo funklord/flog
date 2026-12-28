@@ -870,6 +870,10 @@ class UnderIndentation(unittest.TestCase):
 			"class X {\npublic:\n\tX();\nprivate:\n\tint m_a;\n};\n"), 0)
 		self.assertEqual(self.gate(
 			"class Y {\n\tpublic:\n\tY();\n};\n"), 0)
+		# Qt's, in either spelling: no_keywords leaves only the second.
+		for label in ("public slots", "private Q_SLOTS", "Q_SIGNALS"):
+			self.assertEqual(self.gate(
+				f"class Z {{\n{label}:\n\tvoid f();\n}};\n"), 0)
 
 	def test_goto_labels_conform_either_way(self) -> None:
 		"""3689 level with the statement, 48 one out."""

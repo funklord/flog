@@ -641,7 +641,7 @@ _CASE_LABEL = re.compile(r"(?:case\b|default\s*:)")
 # Only the label moves. What follows sits at the block's level under
 # either style, so this shift is never applied to it.
 _BLOCK_LABEL = re.compile(
-	r"(?!default\b)[A-Za-z_]\w*(?:[ \t]+slots)?[ \t]*:[ \t]*(?://.*|/\*.*)?$")
+	r"(?!default\b)[A-Za-z_]\w*(?:[ \t]+(?:slots|Q_SLOTS))?[ \t]*:[ \t]*(?://.*|/\*.*)?$")
 
 # Identifier runs that turn a following `"` into a C++ raw string literal.
 RAW_PREFIXES = frozenset({"R", "LR", "uR", "UR", "u8R"})
