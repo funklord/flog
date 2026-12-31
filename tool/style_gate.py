@@ -1519,6 +1519,11 @@ class Frame:
 	access_shift: int | None	# the class's access style, once learned
 	line_no: int			# where it opened
 	stmt_level: int			# the statement level in force when it opened
+	outer_virtual: int		# braceless bodies open just before it
+	stmt_virtual: int		# and around the statement it opened in
+	inline_body: bool		# that statement began on its head's line
+	unlearned: bool			# a block inside a braceless body's statement,
+					# whose first line has yet to say its style
 
 
 # Where the scanner below has something to decide again. Words, comments and
@@ -1556,8 +1561,10 @@ def convert_c(text: str, width: int,
 	namespace_spec = False		# saw `namespace`, awaiting the `{`
 	await_body = False		# an `else`/`do` whose body shape is not yet known
 	stmt_level = 0			# level of the line the current statement began on
+	stmt_virtual = 0		# braceless bodies open around that statement
 	inline_body = False		# a braceless body began on its head's line
 	fresh_head = False		# a head closed this line; body not yet seen
+	split_body = False		# a preprocessor branch ended before the body
 
 	def case_extra(frames: list[Frame]) -> int:
 		"""The level a switch's statements take below its labels.
@@ -1622,6 +1629,40 @@ def convert_c(text: str, width: int,
 		if state_at_start == "normal" and await_body and rest[:1] not in ("{", ""):
 			virtual += 1
 			await_body = False
+
+		# A block opened inside the statement of a braceless body is written
+		# two ways, and code-style.md rules on neither: its lines level with
+		# the statement, as twelve trees do, or one deeper, as snurra does.
+		#
+		#     if (a)                          if (a)
+		#             any([] {                        any([] {
+		#             g();                                    g();
+		#     });                                     });
+		#
+		# So its first line says which, as a switch's first label does, and
+		# the rest of the block is held to it.
+		if (state_at_start == "normal" and not pp_cont and rest[:1] not in ("", "#")
+		        and stack and stack[-1].unlearned):
+			stack[-1].unlearned = False
+			written = own_tabs or lead_cols // width
+			if written >= stack[-1].stmt_level + (0 if rest[0] == "}" else 1):
+				virtual += 1
+				stack[-1].virtual += 1
+		# `if (a)`, `#endif`, then a statement: the body where the branch is
+		# compiled and a statement of its own where it is not, so either
+		# level is right (snurra's src/video.cpp).
+		if state_at_start == "normal" and not pp_cont and rest:
+			if rest[0] == "#":
+				floor = stack[-1].virtual if stack else 0
+				if virtual > floor and re.match(r"#\s*(else|elif|endif)", rest):
+					split_body = True
+			elif split_body and rest[:2] not in ("//", "/*"):
+				split_body = False
+				floor = stack[-1].virtual if stack else 0
+				if paren == (stack[-1].paren if stack else 0) and (
+						own_tabs == depth(stack) + case_extra(stack[:-1])
+						+ sum(f.label_shift or 0 for f in stack) + floor):
+					virtual = floor
 
 		if rest == "":
 			new = line			# blank: no churn
@@ -1736,6 +1777,7 @@ def convert_c(text: str, width: int,
 				level = stmt_level
 			else:
 				stmt_level = level
+				stmt_virtual = virtual
 
 			# Inside a brace that had content after it, TWO indentations
 			# are legal and this model can only emit one. Record the line
@@ -1880,7 +1922,16 @@ def convert_c(text: str, width: int,
 					# `for`'s, which this block is inside of. The lambda's
 					# brace opens an expression, not that body.
 					body_floor = stack[-1].virtual if stack else 0
-					if virtual > body_floor:
+					outer_virtual = virtual
+					outer_inline = inline_body
+					# Not the body itself, but a block in its statement.
+					within = not (fresh_head or await_body or inline_body
+					              or line[:i].strip() == "")
+					if inline_body:
+						# However many heads stand on the line, the block
+						# is one deeper than the line.
+						virtual = max(body_floor, min(virtual, stmt_virtual))
+					elif virtual > body_floor:
 						virtual -= 1
 					await_body = False
 					inline_body = False
@@ -1938,7 +1989,12 @@ def convert_c(text: str, width: int,
 						opened_on_label = line_is_label,
 						access_shift    = None,
 						line_no         = line_no,
-						stmt_level      = stmt_level))
+						stmt_level      = stmt_level,
+						outer_virtual   = outer_virtual,
+						stmt_virtual    = stmt_virtual,
+						inline_body     = outer_inline,
+						unlearned       = (within and not tail
+						                   and outer_virtual > body_floor)))
 					pending_switch = False
 					linkage_extern = False
 					linkage_spec = False
@@ -1975,11 +2031,20 @@ def convert_c(text: str, width: int,
 					# statement's; without this the continuation after the
 					# `}` kept it and was reported a tab too shallow.
 					# Reported from raidcfgd 2026-11-02.
-					if stack:
-						stmt_level = stack.pop().stmt_level
+					closed = stack.pop() if stack else None
+					if closed:
+						stmt_level = closed.stmt_level
 					virtual = stack[-1].virtual if stack else 0
 					await_body = False
 					inline_body = False
+					# Inside parentheses it ends no statement: a second block
+					# among a call's arguments, and the body of a loop over
+					# `{1, 2}`, are where they were before it.
+					if closed:
+						stmt_virtual = closed.stmt_virtual
+						if closed.paren > (stack[-1].paren if stack else 0):
+							virtual = closed.outer_virtual
+							inline_body = closed.inline_body
 					fresh_head = False
 					linkage_extern = False
 					linkage_spec = False
@@ -2034,6 +2099,12 @@ def convert_c(text: str, width: int,
 			elif ident in ("else", "do"):
 				await_body = True
 		ident = ""
+		if fresh_head and inline_body:
+			# `if (a) for (...)` and the body on the next line: a body, not a
+			# continuation, and one deeper than the line however many heads
+			# stand on it (hembygd's piece_art.cpp).
+			virtual = stmt_virtual + 1
+			inline_body = False
 		fresh_head = False		# the body, if any, is on a later line
 		if state in ("string", "char") and not line.endswith("\\"):
 			state = "normal"

@@ -754,6 +754,50 @@ class LambdaInBracelessBody(unittest.TestCase):
 		       "\t});\n}\n")
 		self.assertEqual(self.gate(src), 0)
 
+	DEEPER = ("void f(void)\n{\n\tif (a)\n\t\treturn any([](int b) {\n"
+	          "\t\t\tif (b)\n\t\t\t\tg();\n\t\t\treturn b;\n"
+	          "\t\t}, [] {\n\t\t\th();\n\t\t});\n\tk();\n}\n")
+
+	def test_a_block_in_a_braceless_body_may_stand_one_deeper(self) -> None:
+		"""snurra 2026-12-30: 26 such lines, held to a level too few. A
+		second block among the arguments is in the same body."""
+		self.assertEqual(self.gate(self.DEEPER), 0)
+
+	def test_such_a_block_is_held_to_what_its_first_line_said(self) -> None:
+		for was, bent in (("\t\t\treturn b;", "\t\treturn b;"),
+		                  ("\t\t});", "\t});"),
+		                  ("\tk();", "\t\tk();")):
+			self.assertEqual(self.DEEPER.count(was + "\n"), 1)
+			self.assertNotEqual(self.gate(self.DEEPER.replace(was + "\n", bent + "\n")), 0, was)
+
+	def test_a_list_in_a_loops_head_keeps_the_loops_around_it(self) -> None:
+		"""Its `}` ends no statement. The outer loop's level went with it,
+		and four trees had bent correct lines to tabs and spaces for it."""
+		src = ("void f(void)\n{\n\tfor (int a : b)\n"
+		       "\t\tfor (int c : {1, 2})\n"
+		       "%sg(a, c);\n\tk();\n}\n")
+		self.assertEqual(self.gate(src % "\t\t\t"), 0)
+		self.assertNotEqual(self.gate(src % "\t\t    "), 0)
+
+	def test_heads_on_one_line_make_one_level(self) -> None:
+		"""The body on the next line was read as a continuation of them."""
+		for head in ("if (a) for (;;)", "if (a) for (int c : {1, 2})", "else while (b)"):
+			for around, tabs in (("", "\t"), ("\tfor (;;)\n", "\t\t")):
+				bare = f"void f(void)\n{{\n{around}{tabs}{head}\n%sg();\n\tk();\n}}\n"
+				block = (f"void f(void)\n{{\n{around}{tabs}{head} {{\n"
+				         f"%sg();\n{tabs}}}\n\tk();\n}}\n")
+				for src in (bare, block):
+					self.assertEqual(self.gate(src % (tabs + "\t")), 0, src)
+					self.assertNotEqual(self.gate(src % (tabs + "\t\t")), 0, src)
+
+	def test_a_body_after_the_branch_that_held_its_head(self) -> None:
+		"""snurra's video.cpp: a statement of its own where the branch is out."""
+		src = ("void f(void)\n{\n#ifdef A\n\tif (a)\n#endif\n"
+		       "%sg();\n\tk();\n}\n")
+		self.assertEqual(self.gate(src % "\t"), 0)
+		self.assertEqual(self.gate(src % "\t\t"), 0)
+		self.assertNotEqual(self.gate(src % "\t\t\t"), 0)
+
 	def test_a_brace_that_is_the_braceless_body_still_takes_its_level(self) -> None:
 		"""The rule the fix must not undo, from the shipped fix's own case."""
 		src = ("void f(int n)\n{\n"
