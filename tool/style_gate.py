@@ -1522,6 +1522,8 @@ class Frame:
 	outer_virtual: int		# braceless bodies open just before it
 	stmt_virtual: int		# and around the statement it opened in
 	inline_body: bool		# that statement began on its head's line
+	is_body: bool			# the block is a statement, not part of one
+	heads: list[tuple[str, int]]	# `heads` below, as it stood around it
 	unlearned: bool			# a block inside a braceless body's statement,
 					# whose first line has yet to say its style
 
@@ -1530,6 +1532,7 @@ class Frame:
 # literals are passed in one step rather than a character at a time, which
 # halves the run and changes no answer.
 WORD_END = re.compile(r"\W")
+ANSWER = re.compile(r"(else|while)\b")
 LITERAL_STOP = re.compile(r"""[\\"']""")
 
 
@@ -1565,6 +1568,31 @@ def convert_c(text: str, width: int,
 	inline_body = False		# a braceless body began on its head's line
 	fresh_head = False		# a head closed this line; body not yet seen
 	split_body = False		# a preprocessor branch ended before the body
+	# Each `if` and `do` of this block that an `else` or a `while` may yet
+	# answer, with the braceless bodies open around it: that answer stands
+	# level with it, while the statement before has closed those bodies.
+	heads: list[tuple[str, int]] = []
+	ended = False			# a statement ended; the next word may answer
+
+	def answer(word: str) -> int | None:
+		"""The bodies around the `if` or `do` that word answers, if it does."""
+		nonlocal ended
+		kind = {"else": "if", "while": "do"}.get(word)
+		if ended:
+			ended = False
+			while heads:
+				head, around = heads.pop()
+				if head == kind:
+					return around
+		return None
+
+	def next_code(after: int) -> str:
+		"""The first line past `after` that is neither blank nor comment."""
+		for ahead in lines[after:]:
+			ahead = ahead.strip()
+			if ahead and not ahead.startswith(("//", "/*", "*")):
+				return ahead
+		return ""
 
 	def case_extra(frames: list[Frame]) -> int:
 		"""The level a switch's statements take below its labels.
@@ -1621,6 +1649,18 @@ def convert_c(text: str, width: int,
 		own_tabs = len(line) - len(line.lstrip("\t"))
 		state_at_start = state
 		lead_cols, rest = split_leading_ws(line, width)
+
+		# An `else` or the `while` of a `do`, first on its line: its level is
+		# that of what it answers. A comment before it goes with it.
+		if ended and heads and state_at_start == "normal" and not pp_cont:
+			comment = rest[:2] in ("//", "/*")
+			first = ANSWER.match(next_code(line_no) if comment else rest)
+			if first and comment:
+				kind = "if" if first.group() == "else" else "do"
+				virtual = next((n for k, n in reversed(heads) if k == kind), virtual)
+			elif first:
+				around = answer(first.group())
+				virtual = virtual if around is None else around
 
 		# An `else` or `do` at the end of the previous line leaves the shape
 		# of its body unknown until this line starts. Resolve it here, before
@@ -1695,12 +1735,7 @@ def convert_c(text: str, width: int,
 			if (not is_label and top_is_switch
 			        and state_at_start == "normal"
 			        and rest[:2] in ("//", "/*")):
-				for ahead in lines[line_no:]:
-					nxt = ahead.strip()
-					if not nxt or nxt.startswith(("//", "/*", "*")):
-						continue
-					is_label = _CASE_LABEL.match(nxt) is not None
-					break
+				is_label = _CASE_LABEL.match(next_code(line_no)) is not None
 			if is_close:
 				frames = stack[:-1]
 				# Closing a case's own brace lands on the label, so the
@@ -1717,7 +1752,7 @@ def convert_c(text: str, width: int,
 			# A braceless body is one real level per open construct. A brace
 			# on its own line belongs to the construct that opened it, not to
 			# the body it is about to start, so it does not take that level.
-			level += virtual - (1 if is_open and virtual else 0)
+			level += virtual - (1 if is_open and virtual and not await_body else 0)
 
 			# A switch's label style is the file's to choose and this
 			# workspace uses both: measured 2026-09-01 over seventeen
@@ -1835,6 +1870,12 @@ def convert_c(text: str, width: int,
 				was_ident = ident
 				ident = ""
 				if counting and was_ident:
+					around = answer(was_ident)
+					if around is not None:
+						virtual = around
+					if was_ident in ("if", "do"):
+						heads.append((was_ident, stmt_virtual if inline_body
+						              else virtual))
 					if await_body:
 						# `else if` -- the `if` owns the body, and must clear
 						# the pending state or the next identifier inside its
@@ -1870,6 +1911,9 @@ def convert_c(text: str, width: int,
 					state = "block_comment"
 					i += 2
 					continue
+				if ended and counting and not c.isspace() and c not in ";}":
+					heads.clear()	# another statement: nothing answers now
+					ended = False
 				if c == '"' and was_ident in RAW_PREFIXES:
 					# R"delim( ... )delim" -- delim is up to 16 chars and may
 					# not contain a paren, backslash or space.
@@ -1927,7 +1971,9 @@ def convert_c(text: str, width: int,
 					# Not the body itself, but a block in its statement.
 					within = not (fresh_head or await_body or inline_body
 					              or line[:i].strip() == "")
-					if inline_body:
+					if await_body:
+						pass	# an `else` or `do` has counted no body yet
+					elif inline_body:
 						# However many heads stand on the line, the block
 						# is one deeper than the line.
 						virtual = max(body_floor, min(virtual, stmt_virtual))
@@ -1993,8 +2039,12 @@ def convert_c(text: str, width: int,
 						outer_virtual   = outer_virtual,
 						stmt_virtual    = stmt_virtual,
 						inline_body     = outer_inline,
+						is_body         = not within,
+						heads           = heads,
 						unlearned       = (within and not tail
 						                   and outer_virtual > body_floor)))
+					heads = []
+					ended = False
 					pending_switch = False
 					linkage_extern = False
 					linkage_spec = False
@@ -2040,6 +2090,8 @@ def convert_c(text: str, width: int,
 					# Inside parentheses it ends no statement: a second block
 					# among a call's arguments, and the body of a loop over
 					# `{1, 2}`, are where they were before it.
+					heads = closed.heads if closed else []
+					ended = closed is not None and closed.is_body
 					if closed:
 						stmt_virtual = closed.stmt_virtual
 						if closed.paren > (stack[-1].paren if stack else 0):
@@ -2054,6 +2106,7 @@ def convert_c(text: str, width: int,
 					# waiting on it -- `if (a) if (b) x;` opened two -- but
 					# only those opened inside the current block. Anything
 					# still open around the block is this frame's floor.
+					ended = True
 					pending_switch = False
 					virtual = stack[-1].virtual if stack else 0
 					await_body = False
@@ -2092,6 +2145,12 @@ def convert_c(text: str, width: int,
 		# character. `else` and `do` on a line of their own are exactly that
 		# shape, and so is a `switch` whose `(` is on the next line.
 		if state == "normal" and counting:
+			if ident:
+				around = answer(ident)
+				if around is not None:
+					virtual = around
+				if ident in ("if", "do"):
+					heads.append((ident, stmt_virtual if inline_body else virtual))
 			if ident == "switch":
 				pending_switch = True
 			elif ident in CTRL_HEADS:

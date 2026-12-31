@@ -790,6 +790,34 @@ class LambdaInBracelessBody(unittest.TestCase):
 					self.assertEqual(self.gate(src % (tabs + "\t")), 0, src)
 					self.assertNotEqual(self.gate(src % (tabs + "\t\t")), 0, src)
 
+	def test_an_else_stands_with_its_if_and_a_while_with_its_do(self) -> None:
+		"""The statement before had closed the bodies around the `if`, so
+		under a braceless loop an `else` was held to a level too few."""
+		for name, body, wrong in (
+			("block", "\tfor (;;)\n\t\tif (a) {\n\t\t\tg();\n\t\t} else {\n"
+			 "\t\t\th();\n\t\t\tj();\n\t\t}\n", ("\t\t\tj", "\t\tj")),
+			("bare", "\tfor (;;)\n\t\tif (a)\n\t\t\tg();\n\t\t// b\n\t\telse\n"
+			 "\t\t\th();\n", ("\t\telse", "\telse")),
+			("own line", "\tfor (;;)\n\t\tif (a) {\n\t\t\tg();\n\t\t}\n\t\telse {\n"
+			 "\t\t\th();\n\t\t}\n", ("\t\telse", "\telse")),
+			("two ifs", "\tif (a)\n\t\tif (b)\n\t\t\tg();\n\t\telse\n\t\t\th();\n"
+			 "\telse\n\t\tj();\n", ("\telse\n\t\tj", "\t\telse\n\t\tj")),
+			("else if", "\tfor (;;)\n\t\tif (a) {\n\t\t\tg();\n\t\t} else if (b)\n"
+			 "\t\t\th();\n\t\telse\n\t\t\tj();\n", ("\t\t\tj", "\t\tj")),
+			("do", "\tif (a)\n\t\tdo {\n\t\t\tg();\n\t\t} while (b);\n\telse\n"
+			 "\t\th();\n", ("\t\t} while", "\t} while")),
+			("bare do", "\tif (a)\n\t\tdo\n\t\t\tg();\n\t\twhile (b);\n",
+			 ("\t\twhile", "\twhile")),
+			("a loop, no do", "\tif (a)\n\t\tg();\n\twhile (b)\n\t\th();\n",
+			 ("\twhile", "\t\twhile")),
+		):
+			src = "void f(void)\n{\n" + body + "\tk();\n}\n"
+			with self.subTest(name):
+				self.assertEqual(self.gate(src), 0)
+				self.assertEqual(src.count(wrong[0]), 1)
+				self.assertNotEqual(self.gate(src.replace(*wrong)), 0)
+				self.assertNotEqual(self.gate(src.replace("\tk();", "\t\tk();")), 0)
+
 	def test_a_body_after_the_branch_that_held_its_head(self) -> None:
 		"""snurra's video.cpp: a statement of its own where the branch is out."""
 		src = ("void f(void)\n{\n#ifdef A\n\tif (a)\n#endif\n"
